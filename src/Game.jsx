@@ -124,9 +124,9 @@ function touch(a,b){
 }
 function update(g,k,dt){
   const p=g.p; g.time+=dt;
-  const input=((k.right||k.dr)?1:0)-((k.left||k.dl)?1:0);
+  const input=(k.right?1:0)-(k.left?1:0); // only screen touches and arrow keys steer
   p.turn+=(input-p.turn)*Math.min(1,(input?9:14)*dt);p.hold=Math.abs(input)>.95?p.hold+dt:0;
-  const steer=p.turn,dk=k.drift||k.dl||k.dr||p.hold>.7;g.tap-=dt;
+  const steer=p.turn,dk=k.drift||k.dl||k.dr; // drift only while a drift button (or Space) is heldg.tap-=dt;
   g.drifting=dk&&Math.abs(steer)>.4;
   if(g.nitro<=0)g.empty=true;else if(g.nitro>=20)g.empty=false;
   g.boosting=(k.boost||k.bl||k.br||g.tap>0)&&!g.empty&&g.nitro>0;
@@ -579,8 +579,8 @@ function App(){
         return <div key={side} className={`absolute flex flex-col items-center gap-3 ${L?'left-3':'right-3'}`} style={{bottom:'calc(16px + env(safe-area-inset-bottom, 0px))'}}>
           <button aria-label={`Boost, ${side}`} {...hold(L?'bl':'br')} className="w-16 h-16 rounded-full border-4 border-white/70 text-white text-xl font-bold active:scale-90 transition-transform"
             style={{background:`conic-gradient(${hud.empty?'#6b7280':'#f97316'} ${hud.nitro}%,#1f2937 0)`}}><i className="fa-solid fa-fire block"></i><span className="block text-[10px]">BOOST</span></button>
-          <button aria-label={`Drift ${side}`} {...hold(L?'dl':'dr')} className="w-24 h-24 rounded-full border-4 border-white/70 bg-red-700/90 text-white text-3xl font-bold active:scale-90 transition-transform">
-            <i className={`fa-solid ${L?'fa-rotate-left':'fa-rotate-right'} block`}></i><span className="block text-xs">DRIFT</span></button>
+          <button aria-label="Drift" {...hold(L?'dl':'dr')} className="w-24 h-24 rounded-full border-4 border-white/70 bg-red-700/90 text-white text-3xl font-bold active:scale-90 transition-transform">
+            <i className={`fa-solid ${'fa-rotate'} block`}></i><span className="block text-xs">DRIFT</span></button>
         </div>;})}
     </React.Fragment>}
     {screen!=='play'&&<Menu screen={screen} profile={profile} user={user} error={error} paints={PAINTS} drawCar={drawCar} hud={hud} fmt={fmt}
