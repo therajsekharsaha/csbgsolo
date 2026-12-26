@@ -21,7 +21,7 @@ const WHY={'auth/popup-blocked':'Allow pop-ups, then try again.','auth/popup-clo
   'auth/unauthorized-domain':'Add this domain in Firebase > Authentication > Authorized domains.','auth/operation-not-allowed':'Enable Google sign-in in Firebase Authentication.'};
 function Google({onAct}){
   const [busy,setBusy]=useState(false);
-  return <button disabled={busy} onClick={async()=>{setBusy(true);try{await onAct();}catch{}setBusy(false);}}
+  return <button data-nofs disabled={busy} onClick={async()=>{setBusy(true);try{await onAct();}catch{}setBusy(false);}}
     className="w-full flex items-center justify-center gap-3 rounded-xl border-b-4 border-slate-400 bg-white py-3 font-bold text-slate-800" style={{textShadow:'none'}}>
     {busy?<span className="spin" style={{borderColor:'#cbd5e1',borderTopColor:'#1a73e8'}}></span>:<span><i className="fa-brands fa-google text-xl" style={{color:'#4285f4'}}></i></span>}{busy?'Signing in…':'Sign in with Google'}</button>;
 }
@@ -137,8 +137,8 @@ export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,o
         <Stat icon="fa-star" label="Top score" value={num(profile.score)}/><Stat icon="fa-stopwatch" label="Best time" value={fmt(profile.best)}/><Stat icon="fa-coins" label="Coins" value={num(profile.coins)}/></div>}
       {screen==='menu'&&page==='ranks'?<Ranks user={user} onBack={back}/>:screen==='menu'&&page==='settings'?<Settings profile={profile} user={user} paints={paints} onBack={back}/>:
       <div className={`w-full max-w-sm flex flex-col items-center gap-3 ${screen==='menu'?'my-auto':''}`}>
-        {screen==='menu'&&<div className="flex items-center gap-2 max-w-full"><p className="truncate text-sm font-bold">Welcome, {profile.name} in the</p></div>}
-        {screen!=='over'&&<h1 className="race text-5xl -rotate-3">{screen==='pause'?'Paused':'Drift Police Chase !'}</h1>}
+        {screen==='menu'&&<div className="flex items-center gap-2 max-w-full [&>*:first-child]:w-7 [&>*:first-child]:h-7 [&>*:first-child]:text-xs"><Avatar src={profile.photo}/><span className="truncate text-sm font-bold">{profile.name}</span></div>}
+        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-3xl'}`}>{screen==='pause'?'Paused':'Drift Police Chase'}</h1>}
         {screen==='menu'&&<Garage profile={profile} paints={paints} drawCar={drawCar}/>}
         {screen==='over'&&<><p className="race text-3xl text-amber-300">{hud.time>hud.prevBest?'New record!':'Busted!'}</p>{children}</>}
         {screen==='pause'?<><Btn icon="fa-play" tone="red" onClick={onResume}>Resume</Btn><Btn icon="fa-rotate-right" onClick={onStart}>Restart</Btn><Btn icon="fa-house" onClick={onHome}>Main menu</Btn></>:
