@@ -17,3 +17,16 @@ button:active:not(:disabled){transform:translateY(3px) scale(.96);filter:brightn
 .spin{display:inline-block;width:1em;height:1em;border:3px solid #fff5;border-top-color:#fff;border-radius:50%;animation:turn .7s linear infinite;vertical-align:-.15em}
 @keyframes turn{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.pop{animation:none}}
+/* cartoon buttons: see-through, thick outline, glossy top and a lip that squashes when pressed */
+.toon{position:relative;border-radius:50%;border:3px solid rgba(255,255,255,.9);outline:3px solid rgba(10,12,28,.6);color:#fff;font-weight:800;
+  box-shadow:0 7px 0 3px rgba(10,12,28,.5),inset 0 -7px 0 rgba(0,0,0,.18)}
+.toon::before{content:'';position:absolute;top:8%;left:18%;width:45%;height:20%;border-radius:50%;background:rgba(255,255,255,.35);pointer-events:none}
+.toon:active:not(:disabled){transform:translateY(6px) scale(.97);box-shadow:0 1px 0 3px rgba(10,12,28,.5),inset 0 -2px 0 rgba(0,0,0,.18)}
+.toon-sm{box-shadow:0 4px 0 2px rgba(10,12,28,.5),inset 0 -4px 0 rgba(0,0,0,.18)}
+
+/* shout text: slams in and shudders, big moments hit harder */
+.praise{animation:praise 1.2s ease-out both;-webkit-text-stroke:1.5px #0d1020}
+.praise-big{animation-name:praise-big}
+@keyframes praise{0%{opacity:0;transform:scale(2) rotate(-6deg)}12%{opacity:1;transform:scale(.9) rotate(-4deg)}20%{transform:translateX(-7px) rotate(-4deg)}28%{transform:translateX(6px) rotate(-4deg)}36%,75%{opacity:1;transform:rotate(-4deg)}100%{opacity:0;transform:translateY(-30px) rotate(-4deg)}}
+@keyframes praise-big{0%{opacity:0;transform:scale(3.5) rotate(10deg)}12%{opacity:1;transform:scale(.8) rotate(-7deg)}20%{transform:translate(-12px,6px) scale(1.15) rotate(-4deg)}28%{transform:translate(10px,-5px) rotate(-8deg)}36%{transform:translate(-6px,3px) rotate(-4deg)}45%,75%{opacity:1;transform:scale(1.05) rotate(-5deg)}100%{opacity:0;transform:scale(1.5) rotate(-5deg)}}
+@media (prefers-reduced-motion:reduce){.praise{animation:none}}
