@@ -1,10 +1,9 @@
 import React,{useEffect,useState,useRef} from 'react';
-import {ready,watchRanks,saveProfile,loginGoogle,logout} from './firebase.js';
+import {ready,watchRanks,readChallenge,saveProfile,loginGoogle,logout} from './firebase.js';
 
 // 950, 1k, 1.5k, 1M (rounds down, so a balance never looks bigger than it is)
 const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1,roundingMode:'trunc'});
 export const num=n=>compact.format(n||0).replace('K','k');
-const card='w-full rounded-2xl bg-white/10 border border-white/10 p-4';
 export const Btn=({icon,children,tone='dark',className='',...props})=>{
   const tones={red:'bg-gradient-to-b from-orange-500 to-red-700 border-red-950 text-2xl py-4 race',dark:'bg-slate-700 border-slate-950 py-3',green:'bg-emerald-600 border-emerald-900 py-3'};
   return <button {...props} className={`w-full rounded-xl font-bold px-4 border-b-4 ${tones[tone]} ${className}`}><span key={icon} className="mr-2"><i className={`fa-solid ${icon}`}></i></span>{children}</button>;
@@ -28,83 +27,141 @@ function Google({onAct}){
 function Act({onAct,className='',children}){
   const [st,setSt]=useState('');
   const go=async()=>{setSt('busy');try{await onAct();setSt('done');}catch{setSt('fail');}setTimeout(()=>setSt(''),1400);};
-  return <button disabled={st==='busy'} onClick={go} className={`rounded-lg border-b-4 px-4 py-2 min-w-[4.5rem] font-bold ${st==='done'?'pop bg-emerald-500 border-emerald-800':st==='fail'?'pop bg-red-600 border-red-900':'bg-sky-600 border-sky-900'} ${className}`}>
+  return <button disabled={st==='busy'} onClick={go} className={`race rounded-xl border-b-4 px-4 py-2 min-w-[4.5rem] text-lg ${st==='done'?'pop bg-emerald-500 border-emerald-800':st==='fail'?'pop bg-red-600 border-red-900':'bg-gradient-to-b from-orange-500 to-red-700 border-red-950'} ${className}`}>
     {st==='busy'?<span className="spin"></span>:st==='done'?'✓ Done':st==='fail'?'✕ Failed':children}</button>;
 }
-function Garage({profile,paints,drawCar}){
+function Garage({profile,paints,kits,drawCar}){
   const [n,setN]=useState(profile.paint||0),[note,setNote]=useState(''),cv=useRef(),startX=useRef(null);
   useEffect(()=>setN(profile.paint||0),[profile.paint]);
-  const q=paints[n],open=profile.coins>=q.cost;
+  const q=paints[n],open=profile.coins>=q.cost,kit=kits[profile.kit]?profile.kit:0;
+  const fit=(k,i)=>{if(profile.coins<k.cost)return setNote(`${k.name} kit: ${num(k.cost-profile.coins)} more coins needed`);setNote('');saveProfile({kit:i}).catch(e=>setNote(e.message));};
   useEffect(()=>{const c=cv.current.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,480,440);
-    c.translate(240,250);c.scale(6.4,6.4);
-    drawCar(c,{x:0,y:0,a:-Math.PI/2,sc:1,bare:true},q.col,false,0);},[n]);
+    c.translate(240,222);c.scale(6.4,6.4);
+    drawCar(c,{x:0,y:0,a:-Math.PI/2,sc:1,bare:true,kit},q.col,false,0);},[n,kit]);
   const move=d=>{const k=(n+d+paints.length)%paints.length,next=paints[k];setN(k);setNote('');
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){ // new car drives in from the side you pressed
       cv.current.animate([{transform:`translateX(${d*120}px) rotate(${d*18}deg) scale(.7)`,opacity:0},{transform:`translateX(${-d*10}px) rotate(${-d*4}deg) scale(1.08)`,opacity:1,offset:.7},{transform:'none'}],{duration:380,easing:'ease-out'});
       cv.current.parentNode.nextSibling.animate([{transform:'scale(1.4)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:300});
     }
     if(profile.coins>=next.cost)saveProfile({paint:k}).catch(e=>setNote(e.message));};
-  const arrow=(d,icon,label)=><button aria-label={label} onClick={()=>move(d)} className="shrink-0 w-14 h-14 rounded-full bg-slate-700 border-b-4 border-slate-950 text-2xl"><i className={`fa-solid ${icon}`}></i></button>;
+  const arrow=(d,icon,label)=><button aria-label={label} onClick={()=>move(d)} className="toon toon-sm shrink-0 w-14 h-14 text-2xl bg-slate-900/70"><i className={`fa-solid ${icon}`}></i></button>;
   return <div className="w-full">
     <div className="flex items-center justify-between">
       {arrow(-1,'fa-chevron-left','Previous car')}
-      <canvas ref={cv} width="480" height="440" role="img" aria-label={q.name+' car'} className={`w-52 ${open?'':'opacity-40'}`}
+      <canvas ref={cv} width="480" height="440" role="img" aria-label={q.name+' car'} className={`w-56 min-w-0 [@media(max-height:700px)]:w-44 ${open?'':'opacity-40'}`} style={{background:'radial-gradient(ellipse 50% 17% at 50% 82%,#fbbf2466,#fbbf2422 70%,transparent 72%),radial-gradient(closest-side,#7c93ff33,transparent)'}}
         onTouchStart={e=>startX.current=e.touches[0].clientX} onTouchEnd={e=>{const d=e.changedTouches[0].clientX-startX.current;if(Math.abs(d)>40)move(d<0?1:-1);}}/>
       {arrow(1,'fa-chevron-right','Next car')}
     </div>
-    <p className="race text-3xl">{q.name}</p>
-    <p role="status" className="text-sm font-bold text-amber-300">{note||(open?'':`Locked: ${num(q.cost-profile.coins)} more coins needed`)}</p>
+    <p className="race inline-block -skew-x-12 rounded-md border-[3px] border-slate-950 bg-amber-400 px-6 text-2xl text-slate-950 shadow-[0_5px_0_#070a16]" style={{textShadow:'none'}}>{q.name}</p>
+    <p role="status" className="mt-2 min-h-5 text-sm font-bold text-amber-300">{!open&&<i className="fa-solid fa-lock mr-2"></i>}{note||(open?'':`Locked: ${num(q.cost-profile.coins)} more coins needed`)}</p>
+    <div role="group" aria-label="Body kit" className="grid grid-cols-4 gap-2 px-1">{kits.map((k,i)=><button key={k.name} aria-pressed={kit===i} onClick={()=>fit(k,i)}
+      className={`rounded-lg border-[3px] border-slate-950 py-1 shadow-[0_4px_0_#070a16] ${kit===i?'bg-amber-400 text-slate-950':'bg-[#1b2140]'}`} style={kit===i?{textShadow:'none'}:undefined}>
+      <span className="race block text-sm leading-tight">{k.name}</span>
+      <span className="block text-[10px] leading-tight">{profile.coins<k.cost?<><i className="fa-solid fa-lock mr-1"></i>{num(k.cost)}</>:kit===i?'Fitted':'Fit'}</span></button>)}</div>
   </div>;
 }
 // Google account photo, with an icon when there is none
-function Pic({src}){
+function Pic({src,size='w-10 h-10'}){
   const [bad,setBad]=useState(false);
-  return src&&!bad?<img src={src} referrerPolicy="no-referrer" onError={()=>setBad(true)} alt="" className="shrink-0 w-10 h-10 rounded-full object-cover"/>
-    :<span className="shrink-0 w-10 h-10 rounded-full bg-white/15 flex items-center justify-center"><i className="fa-solid fa-user"></i></span>;
+  return src&&!bad?<img src={src} referrerPolicy="no-referrer" onError={()=>setBad(true)} alt="" className={`shrink-0 ${size} rounded-full object-cover`}/>
+    :<span className={`shrink-0 ${size} rounded-full bg-white/15 flex items-center justify-center`}><i className="fa-solid fa-user"></i></span>;
 }
-const Avatar=({src})=><Pic key={src||'none'} src={src}/>;
+const Avatar=({src,size})=><Pic key={src||'none'} src={src} size={size}/>;
 const handleOf=t=>{const s=t.trim().replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i,'').replace(/^@/,'').split(/[/?#]/)[0].toLowerCase();
   return /^[a-z0-9._]{1,30}$/.test(s)&&!['p','reel','reels','stories','explore'].includes(s)?s:'';};
+// settings look: raised garage panels with a slanted racing name plate
+const Panel=({title,icon,children})=><section className="relative w-full mt-3 rounded-2xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] px-4 pb-4 pt-6 text-left shadow-[0_7px_0_#070a16]">
+  <h3 className="race absolute -top-4 left-3 -skew-x-12 rounded-md border-[3px] border-slate-950 bg-amber-400 px-3 text-lg text-slate-950" style={{textShadow:'none'}}><i className={`fa-solid ${icon} mr-2 text-sm`}></i>{title}</h3>
+  {children}</section>;
+const field='flex-1 min-w-0 rounded-xl border-[3px] border-slate-950 bg-[#0b0f22] px-3 py-2 font-bold text-white shadow-[inset_0_3px_6px_#000] focus:outline-none focus:border-amber-400';
 function Insta({profile,run}){
   const [link,setLink]=useState('');
   const connect=()=>{const h=handleOf(link);if(!h)throw new Error('Paste a profile link like instagram.com/yourname');return saveProfile({insta:h,name:h});};
-  return <div className={card+' text-left flex flex-col gap-2'}>
-    <label htmlFor="ig" className="text-sm font-bold">Instagram profile link</label>
-    <div className="flex gap-2"><input id="ig" value={link} onChange={e=>setLink(e.target.value)} placeholder={profile.insta?'@'+profile.insta:'instagram.com/yourname'} className="flex-1 min-w-0 rounded-lg bg-slate-950 px-3 py-2 text-white"/>
+  return <Panel title="Instagram" icon="fa-link">
+    <div className="flex gap-2"><input aria-label="Instagram profile link" value={link} onChange={e=>setLink(e.target.value)} placeholder={profile.insta?'@'+profile.insta:'instagram.com/yourname'} className={field}/>
       <Act onAct={run(connect,'Username added')}>Add</Act></div>
-    <div className="flex items-center gap-3">
-      {profile.insta&&<button onClick={run(()=>saveProfile({insta:''}),'Removed')} className="text-sm text-slate-300">Remove</button>}</div>
-    <p className="text-xs text-slate-300">Players can open your Instagram from Ranks. Sign in with Google to show your photo.</p>
+    {profile.insta&&<button onClick={run(()=>saveProfile({insta:''}),'Removed')} className="mt-2 text-sm text-rose-300"><i className="fa-solid fa-xmark mr-1"></i>Remove</button>}
+    <p className="mt-2 text-xs text-slate-300">Players can open your Instagram from Ranks. Sign in with Google to show your photo.</p>
+  </Panel>;
+}
+
+const Stat=({icon,label,value})=><div className="min-w-0 -skew-x-6 rounded-xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] px-1 py-1.5 shadow-[0_5px_0_#070a16]">
+  <div className="race text-lg leading-tight tabular-nums"><i className={`fa-solid ${icon} mr-1 text-sm text-amber-300`}></i>{value}</div><div className="text-[11px] text-slate-300">{label}</div></div>;
+// bottom dashboard: two side keys and a big start button
+const Nav=({onRanks,onPlay,onSettings})=>{
+  const side=(icon,label,onClick)=><button onClick={onClick} className="w-24 -skew-x-6 rounded-xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] py-2 shadow-[0_5px_0_#070a16]">
+    <i className={`fa-solid ${icon} block text-2xl text-amber-300`}></i><span className="race text-sm">{label}</span></button>;
+  return <nav className="fixed bottom-0 inset-x-0 z-30 mx-auto max-w-md flex items-end justify-between px-4" style={{paddingBottom:'calc(16px + env(safe-area-inset-bottom, 0px))'}}>
+    {side('fa-ranking-star','Ranks',onRanks)}
+    <button aria-label="Start race" onClick={onPlay} className="toon w-24 h-24 bg-gradient-to-b from-orange-500 to-red-700" style={{borderWidth:5}}>
+      <i className="fa-solid fa-play block text-3xl"></i><span className="race text-base">Race</span></button>
+    {side('fa-gear','Settings',onSettings)}
+  </nav>;
+};
+// shared header for Ranks and Settings: back key, racing title and hazard stripe
+const Page=({title,icon,onBack,children})=><div className="w-full max-w-sm flex flex-col gap-5 pb-6">
+  <div className="flex items-center gap-3">
+    <button aria-label="Back" onClick={onBack} className="toon toon-sm w-11 h-11 bg-rose-500/80"><i className="fa-solid fa-arrow-left"></i></button>
+    <h2 className="race flex-1 -skew-x-6 text-4xl text-amber-300">{title}</h2><i className={`fa-solid ${icon} text-3xl text-slate-400`}></i></div>
+  <div className="h-2 w-full rounded-full" style={{background:'repeating-linear-gradient(-45deg,#fbbf24 0 12px,#0b0f22 12px 24px)'}}></div>
+  {children}
+</div>;
+
+const plate='border-[3px] border-slate-950 shadow-[0_5px_0_#070a16]';
+// position badges: gold, silver and bronze for the top three
+const MEDALS=['bg-amber-400 text-slate-950','bg-slate-300 text-slate-950','bg-orange-500 text-slate-950'];
+const Notice=({icon,children})=><div className={`${plate} rounded-2xl bg-gradient-to-b from-[#343f72] to-[#1b2140] px-4 py-6 font-bold`}>
+  <i className={`fa-solid ${icon} block mb-2 text-3xl text-amber-300`}></i>{children}</div>;
+
+const day=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'—';
+
+// full screen driver card, opened from Ranks or from your own name on the menu
+function Profile({data,rank,onClose}){
+  useEffect(()=>{const key=e=>{if(e.key==='Escape')onClose();};addEventListener('keydown',key);return()=>removeEventListener('keydown',key);},[]);
+  const stats=[
+    ['fa-stopwatch','Best time',data.best?Number(data.best).toFixed(1)+'s':'—'],['fa-flag-checkered','Matches played',data.runs?num(data.runs):'—'],
+    ['fa-trophy','Challenges won',num(data.wins)],['fa-heart-crack','Challenges lost',num(data.losses)]];
+  return <div role="dialog" aria-modal="true" aria-label={`${data.name} profile`} className="scroll menu-bg fixed inset-0 z-50 overflow-y-auto text-white text-center">
+    <div className="mx-auto p-5" style={{maxWidth:424,paddingBottom:'calc(24px + env(safe-area-inset-bottom, 0px))'}}>
+      <Page title="Profile" icon="fa-id-card" onBack={onClose}>
+        <div className="flex flex-col items-center gap-2">
+          <Avatar src={data.photo} size="w-24 h-24 text-4xl border-[3px] border-amber-400"/>
+          <p className="race max-w-full truncate text-3xl">{data.name}</p>
+          <p className="text-sm text-slate-300"><i className="fa-solid fa-calendar-days mr-2 text-amber-300"></i>Joined {day(data.joined)}</p>
+          {rank&&<p className="race -skew-x-12 rounded-md border-[3px] border-slate-950 bg-amber-400 px-4 text-lg text-slate-950" style={{textShadow:'none'}}>Rank #{rank}</p>}
+          {data.insta&&<a href={'https://www.instagram.com/'+encodeURIComponent(data.insta)+'/'} target="_blank" rel="noopener noreferrer" className={`${plate} max-w-full truncate rounded-full bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 px-5 py-2 font-bold`}><i className="fa-brands fa-instagram mr-2"></i>@{data.insta}</a>}
+        </div>
+        <div className={`${plate} rounded-2xl bg-gradient-to-b from-orange-500 to-red-700 py-3`}>
+          <p className="race text-4xl"><i className="fa-solid fa-fire mr-2 text-amber-300"></i>{num(data.streak)}</p>
+          <p className="text-sm font-bold">Challenge win streak</p></div>
+        <div className="grid grid-cols-2 gap-x-3 gap-y-4">{stats.map(([icon,label,value])=><Stat key={label} icon={icon} label={label} value={value}/>)}</div>
+      </Page>
+    </div>
   </div>;
 }
 
-const Stat=({icon,label,value})=><div className="min-w-0"><div className="race text-lg leading-tight tabular-nums"><i className={`fa-solid ${icon} mr-1 text-sm text-amber-300`}></i>{value}</div><div className="text-[11px] text-slate-300">{label}</div></div>;
-// curved bottom bar with the play button sitting in its notch
-const Nav=({onRanks,onPlay,onSettings})=>{
-  const side=(icon,label,onClick)=><button aria-label={label} title={label} onClick={onClick} className="pointer-events-auto w-20 h-14 text-2xl text-slate-200"><i className={`fa-solid ${icon}`}></i></button>;
-  return <nav className="fixed bottom-0 inset-x-0 z-30 mx-auto max-w-md pointer-events-none" style={{borderBottom:'env(safe-area-inset-bottom, 0px) solid #1b2140'}}>
-    <div className="relative h-24">
-      <svg viewBox="0 0 360 72" preserveAspectRatio="none" className="absolute bottom-0 w-full h-[72px] pointer-events-auto drop-shadow-2xl" aria-hidden="true">
-        <path d="M0 72C0 32 36 4 84 4H118C142 4 138 50 180 50S218 4 242 4H276C324 4 360 32 360 72Z" fill="#1b2140" stroke="#ffffff33" strokeWidth="1.5"/></svg>
-      <div className="absolute bottom-1 inset-x-0 flex justify-between px-6">{side('fa-ranking-star','Ranks',onRanks)}{side('fa-gear','Settings',onSettings)}</div>
-      <button aria-label="Start race" title="Start race" onClick={onPlay} className="pointer-events-auto absolute left-1/2 -ml-10 -top-3 w-20 h-20 rounded-full bg-gradient-to-b from-orange-500 to-red-700 border-4 border-white/80 text-3xl shadow-lg shadow-red-600/50"><i className="fa-solid fa-play"></i></button>
-    </div>
-  </nav>;
-};
-const Page=({title,onBack,children})=><div className="w-full max-w-sm flex flex-col gap-3">
-  <div className="flex items-center gap-3"><button aria-label="Back" onClick={onBack} className="w-11 h-11 rounded-full bg-white/10"><i className="fa-solid fa-arrow-left"></i></button>
-    <h2 className="race text-3xl">{title}</h2></div>{children}</div>;
-
 function Ranks({user,onBack}){
-  const [rows,setRows]=useState(null),[error,setError]=useState('');
+  const [rows,setRows]=useState(null),[error,setError]=useState(''),[open,setOpen]=useState(null);
+  const at=rows?rows.findIndex(r=>r.id===open):-1;
   useEffect(()=>{if(ready&&user)return watchRanks(setRows,setError);},[user?.uid]);
-  const medal=['text-amber-300','text-slate-300','text-orange-400'];
-  return <Page title="Ranks" onBack={onBack}>
-    {!ready?<p className={card}>Add your Firebase keys to .env to see ranks.</p>:error?<p className={card}>{error}</p>:!rows?<p className={card}>Loading ranks…</p>:!rows.length?<p className={card}>No runs yet. Be the first.</p>:
-    <ol className="flex flex-col gap-2">{rows.map((r,i)=><li key={r.id} className={`flex items-center gap-3 rounded-xl px-4 py-3 text-left ${r.id===user.uid?'bg-red-600':'bg-white/10'}`}>
-      <span className={`race w-7 text-xl ${medal[i]||''}`}>{i+1}</span><Avatar src={r.photo}/><span className="flex-1 min-w-0 truncate font-bold">{r.name}{r.insta&&<small className="block truncate font-normal">@{r.insta}</small>}</span>
-      {r.insta&&<a href={'https://www.instagram.com/'+encodeURIComponent(r.insta)+'/'} target="_blank" rel="noopener noreferrer" aria-label={`Open ${r.name}'s Instagram`} className="shrink-0 w-10 h-10 rounded-full bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 flex items-center justify-center text-xl active:scale-90"><i className="fa-brands fa-instagram"></i></a>}
-      <span className="text-right"><b>{Number(r.best).toFixed(1)}s</b><small className="block text-slate-300">{num(r.score)} pts</small></span></li>)}</ol>}
+  return <Page title="Ranks" icon="fa-ranking-star" onBack={onBack}>
+    {!ready?<Notice icon="fa-key">Add your Firebase keys to .env to see ranks.</Notice>
+    :error?<Notice icon="fa-triangle-exclamation">{error}</Notice>
+    :!rows?<Notice icon="fa-stopwatch"><span className="spin mr-2"></span>Loading ranks…</Notice>
+    :!rows.length?<Notice icon="fa-flag-checkered">No runs yet. Be the first.</Notice>
+    :<ol className="flex flex-col gap-3">{rows.map((r,i)=>{const me=r.id===user?.uid;
+      return <li key={r.id} className={`${plate} relative flex items-center gap-2 rounded-2xl bg-gradient-to-b py-2 pl-2 pr-3 text-left ${me?'from-orange-500 to-red-700':'from-[#343f72] to-[#1b2140]'}`}>
+        <button aria-label={`View ${r.name}'s profile`} onClick={()=>setOpen(r.id)} className="absolute inset-0 rounded-2xl"></button>
+        <span className={`race shrink-0 w-9 -skew-x-12 rounded-md border-[3px] border-slate-950 text-center text-lg ${MEDALS[i]||'bg-[#0b0f22] text-white'}`} style={{textShadow:'none'}}>{i+1}</span>
+        <Avatar src={r.photo}/>
+        <span className="flex-1 min-w-0"><span className="race block truncate text-lg leading-tight">{r.name}{me&&<span className="sr-only"> (you)</span>}</span>
+          {r.insta&&<small className={`block truncate ${me?'text-white':'text-slate-300'}`}>@{r.insta}</small>}</span>
+        {r.insta&&<a href={'https://www.instagram.com/'+encodeURIComponent(r.insta)+'/'} target="_blank" rel="noopener noreferrer" aria-label={`Open ${r.name}'s Instagram`} className="relative shrink-0 w-9 h-9 rounded-full border-[3px] border-slate-950 bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 flex items-center justify-center text-lg active:scale-90"><i className="fa-brands fa-instagram"></i></a>}
+        <span className="shrink-0 min-w-[4.25rem] -skew-x-6 rounded-lg bg-[#0b0f22] px-2 py-1 text-right shadow-[inset_0_3px_6px_#000]">
+          <b className="race block font-normal leading-tight tabular-nums text-amber-300">{Number(r.best).toFixed(1)}s</b>
+          <small className="block text-[11px] text-slate-300">{num(r.score)} pts</small></span>
+      </li>;})}</ol>}
+    {at>=0&&<Profile data={rows[at]} rank={at+1} onClose={()=>setOpen(null)}/>}
   </Page>;
 }
 
@@ -113,39 +170,126 @@ function Settings({profile,user,paints,onBack}){
   useEffect(()=>setName(profile.name),[profile.name]);
   const run=(fn,done='')=>async()=>{setNote(null);try{await fn();if(done)setNote({text:done});}catch(e){setNote({text:WHY[e.code]||e.message,bad:true});throw e;}};
   const signIn=run(()=>{if(!ready)throw new Error('Add your Firebase keys to .env to sign in.');return loginGoogle();},'Signed in');
-  return <Page title="Settings" onBack={onBack}>
-    <div className={card+' text-left'}><label htmlFor="name" className="text-sm font-bold">Username</label>
-      <div className="flex gap-2 mt-2"><input id="name" maxLength={16} value={name} onChange={e=>setName(e.target.value)} className="flex-1 min-w-0 rounded-lg bg-slate-950 px-3 py-2 text-white"/>
-        <Act onAct={run(()=>saveProfile({name}),'Name saved')}>Save</Act></div></div>
+  const sound=on=>on!==profile.sound&&run(()=>saveProfile({sound:on}),on?'Sound on':'Sound off')().catch(()=>{});
+  return <Page title="Settings" icon="fa-gear" onBack={onBack}>
+    <div className="flex items-center gap-3 text-left"><Avatar src={profile.photo}/>
+      <div className="min-w-0"><p className="race truncate text-2xl">{profile.name}</p>
+        <p className="text-xs text-slate-300"><i className="fa-solid fa-coins text-amber-300 mr-1"></i>{num(profile.coins)} coins</p></div></div>
+    <Panel title="Driver name" icon="fa-id-badge">
+      <div className="flex gap-2"><input aria-label="Username" maxLength={16} value={name} onChange={e=>setName(e.target.value)} className={field}/>
+        <Act onAct={run(()=>saveProfile({name}),'Name saved')}>Save</Act></div></Panel>
     <Insta profile={profile} run={run}/>
-    <Btn icon={profile.sound?'fa-volume-high':'fa-volume-xmark'} onClick={run(()=>saveProfile({sound:!profile.sound}),profile.sound?'Sound off':'Sound on')}>Sound {profile.sound?'on':'off'}</Btn>
+    <Panel title="Sound" icon={profile.sound?'fa-volume-high':'fa-volume-xmark'}>
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0b0f22] p-1.5">
+        {[[true,'On','bg-emerald-500 border-emerald-800'],[false,'Off','bg-rose-600 border-rose-900']].map(([on,label,tone])=>
+          <button key={label} aria-pressed={profile.sound===on} onClick={()=>sound(on)} className={`race rounded-lg border-b-4 py-2 text-xl ${profile.sound===on?tone:'border-transparent text-slate-500'}`}>{label}</button>)}
+      </div></Panel>
     {(!ready||user?.isAnonymous)&&<Google onAct={signIn}/>}
-    {ready&&user&&!user.isAnonymous&&<Btn icon="fa-right-from-bracket" onClick={run(logout,'Logged out')}>Log out</Btn>}
+    {ready&&user&&!user.isAnonymous&&<Btn icon="fa-right-from-bracket" tone="red" onClick={run(logout,'Logged out')}>Log out</Btn>}
     <Toast msg={note?.text} bad={note?.bad} onDone={()=>setNote(null)}/>
   </Page>;
 }
 
-export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,onResume,onHome,drawCar,children}){
+// read once, when the game is opened
+const invited=new URLSearchParams(location.search).has('ref');
+// a friend's challenge link; kept here because the menu is rebuilt after each race
+let incoming=new URLSearchParams(location.search).get('c');
+const clearLink=()=>{incoming=null;history.replaceState(null,'',location.pathname+location.hash);};
+function ChallengePrompt({duel,onAccept,onDecline}){
+  return <div role="dialog" aria-modal="true" aria-labelledby="duel-title" className="fixed inset-0 z-50 flex items-center justify-center p-5 bg-black/85">
+    <div className="pop w-full max-w-sm flex flex-col gap-3 rounded-2xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] p-5 shadow-[0_7px_0_#070a16]">
+      <i className="fa-solid fa-flag-checkered text-5xl text-amber-300"></i>
+      <h2 id="duel-title" className="race text-3xl break-words">Do you accept {duel.name}’s challenge?</h2>
+      <p className="font-bold">Survive longer than <span className="race text-2xl text-amber-300">{Number(duel.target).toFixed(1)}s</span></p>
+      <p className="text-sm text-slate-300">You get one race. Restarting or quitting counts as a loss.</p>
+      <Btn icon="fa-play" tone="red" onClick={onAccept}>Accept</Btn>
+      <button onClick={onDecline} className="py-2 text-sm text-slate-300">No thanks</button>
+    </div>
+  </div>;
+}
+// the big share button in the lobby
+function Challenge({profile,user}){
+  const [note,setNote]=useState(null),played=profile.best>0;
+  const share=async()=>{
+    setNote(null);
+    if(!played)return setNote({text:'Play one race first, then challenge a friend.'});
+    if(!ready||!user)return setNote({text:'Not connected yet. Try again in a moment.',bad:true});
+    const url=location.origin+location.pathname+'?c='+user.uid,text=`${profile.name} challenges you in Drift Police Chase. Can you beat ${Number(profile.best).toFixed(1)}s?`;
+    try{
+      if(navigator.share)await navigator.share({text,url});
+      else{await navigator.clipboard.writeText(text+' '+url);setNote({text:'Challenge link copied'});}
+    }catch(e){if(e.name!=='AbortError')setNote({text:'Copy this link: '+url,bad:true});}
+  };
+  return <>
+    <button onClick={share} className="w-full flex items-center gap-3 rounded-2xl border-[3px] border-slate-950 bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-4 py-3 text-left shadow-[0_6px_0_#070a16]">
+      <i className="fa-solid fa-flag-checkered text-3xl text-amber-300"></i>
+      <span className="flex-1 min-w-0"><span className="race block text-xl leading-tight">Challenge a friend</span>
+        <span className="block text-xs font-bold">{played?`Can they beat your ${Number(profile.best).toFixed(1)}s?`:'Race once to unlock your link'}</span></span>
+      <i className="fa-solid fa-share-nodes text-2xl"></i></button>
+    <Toast msg={note?.text} bad={note?.bad} onDone={()=>setNote(null)}/>
+  </>;
+}
+
+// asked only when a player from a shared link still has the default name
+function NamePrompt({onDone,onClose}){
+  const [name,setName]=useState('');
+  const value=name.trim(),valid=value&&value.toLowerCase()!=='driver';
+  return <div role="dialog" aria-modal="true" aria-labelledby="ask-name" className="fixed inset-0 z-50 flex items-start justify-center p-5 pt-24 bg-black/80">
+    <form onSubmit={e=>{e.preventDefault();if(valid)onDone(value);}} className="pop w-full max-w-sm flex flex-col gap-3 rounded-2xl bg-slate-900 border border-white/15 p-5">
+      <label id="ask-name" htmlFor="player-name" className="race text-3xl">Enter your name</label>
+      <input id="player-name" autoFocus maxLength={16} autoComplete="off" value={name} onChange={e=>setName(e.target.value)} placeholder="Your name" className="rounded-lg bg-slate-950 px-3 py-3 text-center text-lg text-white"/>
+      <Btn type="submit" icon="fa-play" tone="red" disabled={!valid} className={valid?'':'opacity-50'}>Start race</Btn>
+      <button type="button" onClick={onClose} className="py-2 text-sm text-slate-300">Cancel</button>
+    </form>
+  </div>;
+}
+
+export default function Menu({screen,profile,user,error,paints,kits,hud,fmt,onStart,onChallenge,onResume,onHome,drawCar,children}){
   const [page,setPage]=useState('home');
   useEffect(()=>setPage('home'),[screen]);
   const back=()=>setPage('home');
+  const [asking,setAsking]=useState(false),[mine,setMine]=useState(false);
+  const play=()=>invited&&profile.name==='Driver'?setAsking(true):onStart();
+  // start right away (sound needs the tap), and save in the background
+  const startAs=name=>{setAsking(false);saveProfile({name}).catch(()=>{});accepted?onChallenge(accepted):onStart();};
+  const [duel,setDuel]=useState(null),[accepted,setAccepted]=useState(null),[info,setInfo]=useState('');
+  useEffect(()=>{
+    if(screen!=='menu'||!incoming||!user)return;
+    let live=true;
+    readChallenge(incoming).then(d=>{if(!live)return;
+      if(d?.target)return setDuel(d);
+      clearLink();setInfo(!d?'This challenge link does not work.':d.own?'That is your own link. Send it to a friend.':`You already raced this challenge from ${d.name}.`);
+    }).catch(()=>{if(live)setInfo('Could not load the challenge. Open the link again.');});
+    return()=>{live=false;};
+  },[screen,user?.uid]);
+  const accept=()=>{clearLink();setDuel(null);if(profile.name==='Driver'){setAccepted(duel);setAsking(true);}else onChallenge(duel);};
   const [warn,setWarn]=useState('');
   useEffect(()=>setWarn(error),[error]);
   return <div className={`scroll ${screen==='pause'?'':'menu-bg'} absolute inset-0 overflow-y-auto text-white text-center`} style={{background:screen==='pause'?'rgba(10,12,24,.85)':undefined}}>
     <div className={`min-h-full flex flex-col items-center gap-4 p-5 ${screen==='menu'&&page!=='home'?'justify-start':'justify-center'} ${screen==='menu'&&page==='home'?'pb-32 !pt-3':''}`}>
-      {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm grid grid-cols-3 gap-1 rounded-b-3xl rounded-t-xl border border-white/15 bg-slate-900/80 px-2 py-2">
-        <Stat icon="fa-star" label="Top score" value={num(profile.score)}/><Stat icon="fa-stopwatch" label="Best time" value={fmt(profile.best)}/><Stat icon="fa-coins" label="Coins" value={num(profile.coins)}/></div>}
+      {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm flex items-center gap-2 px-1">
+        <button aria-label="View your profile" onClick={()=>setMine(true)} className="shrink-0 rounded-full border-[3px] border-amber-400 bg-[#1b2140] shadow-[0_5px_0_#070a16]"><Avatar src={profile.photo} size="w-12 h-12 text-xl"/></button>
+        <div className="flex-1 min-w-0 grid grid-cols-3 divide-x-[3px] divide-slate-950 overflow-hidden rounded-xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] shadow-[0_5px_0_#070a16]">
+          {[['fa-car-burst','Kills',num(profile.wrecks)],['fa-stopwatch','Best time',fmt(profile.best)],['fa-coins','Coins',num(profile.coins)]].map(([icon,label,value])=>
+            <div key={label} className="min-w-0 px-0.5 py-1">
+              <div className="race truncate text-sm leading-tight tabular-nums"><i className={`fa-solid ${icon} mr-1 text-xs text-amber-300`}></i>{value}</div>
+              <div className="text-[10px] text-slate-300">{label}</div></div>)}
+        </div></div>}
+      {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm px-1"><Challenge profile={profile} user={user}/></div>}
       {screen==='menu'&&page==='ranks'?<Ranks user={user} onBack={back}/>:screen==='menu'&&page==='settings'?<Settings profile={profile} user={user} paints={paints} onBack={back}/>:
       <div className={`w-full max-w-sm flex flex-col items-center gap-3 ${screen==='menu'?'my-auto':''}`}>
-        {screen==='menu'&&<div className="flex items-center gap-2 max-w-full [&>*:first-child]:w-7 [&>*:first-child]:h-7 [&>*:first-child]:text-xs"><Avatar src={profile.photo}/><span className="truncate text-sm font-bold">{profile.name}</span></div>}
-        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-3xl'}`}>{screen==='pause'?'Paused':'Drift Police Chase'}</h1>}
-        {screen==='menu'&&<Garage profile={profile} paints={paints} drawCar={drawCar}/>}
+        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'Drift Police Chase'}</h1>}
+        {screen==='menu'&&<Garage profile={profile} paints={paints} kits={kits} drawCar={drawCar}/>}
         {screen==='over'&&<><p className="race text-3xl text-amber-300">{hud.time>hud.prevBest?'New record!':'Busted!'}</p>{children}</>}
         {screen==='pause'?<><Btn icon="fa-play" tone="red" onClick={onResume}>Resume</Btn><Btn icon="fa-rotate-right" onClick={onStart}>Restart</Btn><Btn icon="fa-house" onClick={onHome}>Main menu</Btn></>:
           screen==='over'&&<Btn icon="fa-flag-checkered" tone="red" onClick={onStart}>Race again</Btn>}
         {screen==='over'&&<Btn icon="fa-house" onClick={onHome}>Main menu</Btn>}
       </div>}
-      {screen==='menu'&&page==='home'&&<Nav onRanks={()=>setPage('ranks')} onPlay={onStart} onSettings={()=>setPage('settings')}/>}
+      {screen==='menu'&&page==='home'&&<Nav onRanks={()=>setPage('ranks')} onPlay={play} onSettings={()=>setPage('settings')}/>}
+      {mine&&screen==='menu'&&<Profile data={profile} onClose={()=>setMine(false)}/>}
+      {duel&&screen==='menu'&&<ChallengePrompt duel={duel} onAccept={accept} onDecline={()=>{clearLink();setDuel(null);}}/>}
+      {asking&&<NamePrompt onDone={startAs} onClose={()=>{setAsking(false);setAccepted(null);}}/>}
+      <Toast msg={info} onDone={()=>setInfo('')}/>
       <Toast msg={warn} bad onDone={()=>setWarn('')}/>
     </div>
   </div>;

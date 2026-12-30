@@ -11,5 +11,6 @@ createRoot(document.getElementById('root')).render(<Game/>);
 addEventListener('click',e=>{
   if(e.target.closest('a,[data-nofs]')||document.fullscreenElement||document.webkitFullscreenElement)return;
   const el=document.documentElement,go=el.requestFullscreen||el.webkitRequestFullscreen;
-  if(go)Promise.resolve(go.call(el,{navigationUI:'hide'})).catch(()=>{});
+  // then hold the screen in portrait (Android supports this; iPhone ignores it)
+  if(go)Promise.resolve(go.call(el,{navigationUI:'hide'})).then(()=>screen.orientation?.lock?.('portrait')).catch(()=>{});
 });
