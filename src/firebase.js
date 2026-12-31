@@ -183,8 +183,8 @@ export function clearInvite(id){
   if(ready&&user)set(ref(db,'invites/'+user.uid+'/'+id),null).catch(e=>console.warn('[firebase] challenge not cleared',e));
 }
 
-export function watchRanks(cb,onError){
-  return onValue(query(ref(db,'leaderboard'),orderByChild('best'),limitToLast(20)),snap=>{
+export function watchRanks(cb,onError,count=20){
+  return onValue(query(ref(db,'leaderboard'),orderByChild('best'),limitToLast(count)),snap=>{
     const rows=[];snap.forEach(c=>{rows.push({id:c.key,...c.val()});});cb(rows.reverse());
   },e=>onError(e.message));
 }

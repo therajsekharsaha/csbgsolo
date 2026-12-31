@@ -82,15 +82,19 @@ function Insta({profile,run}){
 
 const Stat=({icon,label,value})=><div className="min-w-0 -skew-x-6 rounded-xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] px-1 py-1.5 shadow-[0_5px_0_#070a16]">
   <div className="race text-lg leading-tight tabular-nums"><i className={`fa-solid ${icon} mr-1 text-sm text-amber-300`}></i>{value}</div><div className="text-[11px] text-slate-300">{label}</div></div>;
-// bottom dashboard: two side keys and a big start button
-const Nav=({onRanks,onPlay,onSettings})=>{
-  const side=(icon,label,onClick)=><button onClick={onClick} className="w-24 -skew-x-6 rounded-xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] py-2 shadow-[0_5px_0_#070a16]">
-    <i className={`fa-solid ${icon} block text-2xl text-amber-300`}></i><span className="race text-sm">{label}</span></button>;
-  return <nav className="fixed bottom-0 inset-x-0 z-30 mx-auto max-w-md flex items-end justify-between px-4" style={{paddingBottom:'calc(16px + env(safe-area-inset-bottom, 0px))'}}>
-    {side('fa-ranking-star','Ranks',onRanks)}
-    <button aria-label="Start race" onClick={onPlay} className="toon w-24 h-24 bg-gradient-to-b from-orange-500 to-red-700" style={{borderWidth:5}}>
-      <i className="fa-solid fa-play block text-3xl"></i><span className="race text-base">Race</span></button>
-    {side('fa-gear','Settings',onSettings)}
+// rounded floating navbar, shown on the lobby, ranks, profile and settings pages
+const Nav=({page,onGo,onPlay})=>{
+  const tab=(id,icon,label)=><button onClick={()=>onGo(id)} aria-current={page===id?'page':undefined} className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 rounded-full py-2 ${page===id?'bg-amber-400 text-slate-950':'text-slate-300'}`} style={page===id?{textShadow:'none'}:undefined}>
+    <i className={`fa-solid ${icon} text-xl`}></i><span className="text-[10px] font-bold leading-none">{label}</span></button>;
+  return <nav className="fixed inset-x-0 z-30 mx-auto max-w-md px-3" style={{bottom:'calc(12px + env(safe-area-inset-bottom, 0px))'}}>
+    <div className="flex items-center gap-1 rounded-full border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] p-1.5 shadow-[0_6px_0_#070a16]">
+      {tab('home','fa-house','Lobby')}
+      {tab('ranks','fa-ranking-star','Ranks')}
+      <button aria-label="Start race" onClick={onPlay} className="toon shrink-0 w-20 h-20 -mt-9 mx-1 bg-gradient-to-b from-orange-500 to-red-700">
+        <i className="fa-solid fa-play block text-2xl"></i><span className="race text-sm">Race</span></button>
+      {tab('profile','fa-user','Profile')}
+      {tab('settings','fa-gear','Settings')}
+    </div>
   </nav>;
 };
 // shared header for Ranks and Settings: back key, racing title and hazard stripe
@@ -113,24 +117,25 @@ const day=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'shor
 // full screen driver card, opened from Ranks or from your own name on the menu
 function Profile({data,rank,onClose}){
   const [copied,setCopied]=useState('');
-  const copy=async()=>{try{await navigator.clipboard.writeText(data.id);setCopied('Copied');}catch{setCopied('Press and hold the ID to copy it');}};
+  const copy=async()=>{try{await navigator.clipboard.writeText(data.id);setCopied('ID copied');}catch{setCopied('Could not copy. Press and hold to copy: '+data.id);}};
   useEffect(()=>{const key=e=>{if(e.key==='Escape')onClose();};addEventListener('keydown',key);return()=>removeEventListener('keydown',key);},[]);
   const stats=[
     ['fa-flag-checkered','Matches played',data.runs?num(data.runs):'—'],
     ['fa-trophy','Challenges won',num(data.wins)],['fa-heart-crack','Challenges lost',num(data.losses)]];
-  return <div role="dialog" aria-modal="true" aria-label={`${data.name} profile`} className="scroll menu-bg fixed inset-0 z-50 overflow-y-auto text-white text-center">
-    <div className="mx-auto p-5" style={{maxWidth:424,paddingBottom:'calc(24px + env(safe-area-inset-bottom, 0px))'}}>
+  return <div role="dialog" aria-modal="true" aria-label={`${data.name} profile`} className="scroll menu-bg fixed inset-0 z-[25] overflow-y-auto text-white text-center">
+    <div className="mx-auto p-5" style={{maxWidth:424,paddingBottom:'calc(130px + env(safe-area-inset-bottom, 0px))'}}>
       <Page title="Profile" icon="fa-id-card" onBack={onClose}>
         <div className="flex flex-col items-center gap-2">
           <Avatar src={data.photo} size="w-24 h-24 text-4xl border-[3px] border-amber-400"/>
           <p className="race max-w-full truncate text-3xl">{data.name}</p>
           <p className="text-sm text-slate-300"><i className="fa-solid fa-calendar-days mr-2 text-amber-300"></i>Joined {day(data.joined)}</p>
           {rank&&<p className="race -skew-x-12 rounded-md border-[3px] border-slate-950 bg-amber-400 px-4 text-lg text-slate-950" style={{textShadow:'none'}}>Rank #{rank}</p>}
-          {data.id&&<div className="w-full flex gap-2 text-left">
-            <p className={field+' break-all text-xs'} style={{userSelect:'text',WebkitUserSelect:'text'}}><span className="block text-slate-400">Player ID</span>{data.id}</p>
-            <button onClick={copy} aria-label="Copy player ID" className="rounded-xl border-[3px] border-slate-950 bg-amber-400 px-4 text-slate-950" style={{textShadow:'none'}}><i className="fa-solid fa-copy"></i></button></div>}
-          {copied&&<p role="status" className="text-sm font-bold text-emerald-400">{copied}</p>}
-          {data.insta&&<a href={'https://www.instagram.com/'+encodeURIComponent(data.insta)+'/'} target="_blank" rel="noopener noreferrer" className={`${plate} max-w-full truncate rounded-full bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 px-5 py-2 font-bold`}><i className="fa-brands fa-instagram mr-2"></i>@{data.insta}</a>}
+          <div className="flex justify-center gap-4 mt-1">
+            {data.insta?<a href={'https://www.instagram.com/'+encodeURIComponent(data.insta)+'/'} target="_blank" rel="noopener noreferrer" aria-label={`Open ${data.name}’s Instagram`} className={`${plate} w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 flex items-center justify-center text-3xl`}><i className="fa-brands fa-instagram"></i></a>
+              :<span role="img" aria-label="No Instagram added" className={`${plate} w-14 h-14 rounded-2xl bg-slate-700 opacity-40 flex items-center justify-center text-3xl`}><i className="fa-brands fa-instagram"></i></span>}
+            {data.id&&<button onClick={copy} aria-label="Copy player ID" className={`${plate} w-14 h-14 rounded-2xl bg-amber-400 text-2xl text-slate-950`} style={{textShadow:'none'}}><i className="fa-solid fa-copy"></i></button>}
+          </div>
+          {copied&&<p role="status" className="text-sm font-bold text-emerald-400 break-all" style={{userSelect:'text',WebkitUserSelect:'text'}}>{copied}</p>}
         </div>
         <div className={`${plate} rounded-2xl bg-gradient-to-b from-orange-500 to-red-700 py-3`}>
           <p className="race text-4xl"><i className="fa-solid fa-fire mr-2 text-amber-300"></i>{num(data.streak)}</p>
@@ -165,9 +170,9 @@ function TopChips({user}){
 }
 
 function Ranks({user,onBack}){
-  const [rows,setRows]=useState(null),[error,setError]=useState(''),[open,setOpen]=useState(null);
+  const [rows,setRows]=useState(null),[error,setError]=useState(''),[open,setOpen]=useState(null),[count,setCount]=useState(20),[shown,setShown]=useState(0);
   const at=rows?rows.findIndex(r=>r.id===open):-1;
-  useEffect(()=>{if(ready&&user)return watchRanks(setRows,setError);},[user?.uid]);
+  useEffect(()=>{if(ready&&user)return watchRanks(r=>{setRows(r);setShown(count);},setError,count);},[user?.uid,count]);
   return <Page title="Ranks" icon="fa-ranking-star" onBack={onBack}>
     {ready&&<TopChips user={user}/>}
     {!ready?<Notice icon="fa-key">Add your Firebase keys to .env to see ranks.</Notice>
@@ -186,6 +191,7 @@ function Ranks({user,onBack}){
           <b className="race block font-normal leading-tight tabular-nums text-amber-300">{Number(r.best).toFixed(1)}s</b>
           <small className="block text-[11px] text-slate-300">{num(r.score)} pts</small></span>
       </li>;})}</ol>}
+    {!error&&rows&&(shown<count||rows.length>=count)&&<Btn icon="fa-chevron-down" disabled={shown<count} onClick={()=>setCount(count+20)}>{shown<count?'Loading…':'Load more'}</Btn>}
     {at>=0&&<Profile data={rows[at]} rank={at+1} onClose={()=>setOpen(null)}/>}
   </Page>;
 }
@@ -250,7 +256,7 @@ function Challenge({profile,user}){
     setNote(null);
     if(!played)return setNote({text:'Play one race first, then challenge a friend.'});
     if(!ready||!user)return setNote({text:'Not connected yet. Try again in a moment.',bad:true});
-    const url=location.origin+location.pathname+'?c='+user.uid,text=`${profile.name} challenges you in Drift Police Chase. Can you beat ${Number(profile.best).toFixed(1)}s?`;
+    const url=location.origin+location.pathname+'?c='+user.uid,text=`${profile.name} challenges you in Car Survival Battleground. Can you beat ${Number(profile.best).toFixed(1)}s?`;
     try{
       if(navigator.share)await navigator.share({text,url});
       else{await navigator.clipboard.writeText(text+' '+url);setNote({text:'Challenge link copied'});}
@@ -299,7 +305,7 @@ export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,o
   const [page,setPage]=useState('home');
   useEffect(()=>setPage('home'),[screen]);
   const back=()=>setPage('home');
-  const [asking,setAsking]=useState(false),[mine,setMine]=useState(false);
+  const [asking,setAsking]=useState(false),[visit,setVisit]=useState(0);
   const play=()=>invited&&profile.name==='Driver'?setAsking(true):onStart();
   // start right away (sound needs the tap), and save in the background
   const startAs=name=>{setAsking(false);saveProfile({name}).catch(()=>{});accepted?onChallenge(accepted):onStart();};
@@ -325,9 +331,9 @@ export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,o
   const [warn,setWarn]=useState('');
   useEffect(()=>setWarn(error),[error]);
   return <div className={`scroll ${screen==='pause'?'':'menu-bg'} absolute inset-0 overflow-y-auto text-white text-center`} style={{background:screen==='pause'?'rgba(10,12,24,.85)':undefined}}>
-    <div className={`min-h-full flex flex-col items-center gap-4 p-5 ${screen==='menu'&&page!=='home'?'justify-start':'justify-center'} ${screen==='menu'&&page==='home'?'pb-32 !pt-3':''}`}>
+    <div className={`min-h-full flex flex-col items-center gap-4 p-5 ${screen==='menu'&&page!=='home'?'justify-start':'justify-center'} ${screen==='menu'?'pb-32':''} ${screen==='menu'&&page==='home'?'!pt-3':''}`}>
       {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm shrink-0 px-2 my-3 italic">
-        <button aria-label="View your profile" onClick={()=>setMine(true)} className="w-full grid grid-cols-3 divide-x-[3px] divide-slate-950 -skew-x-12 overflow-hidden rounded-2xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] shadow-[0_6px_0_#070a16]">
+        <button aria-label="View your profile" onClick={()=>setPage('profile')} className="w-full grid grid-cols-3 divide-x-[3px] divide-slate-950 -skew-x-12 overflow-hidden rounded-2xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] shadow-[0_6px_0_#070a16]">
           {[['fa-car-burst','Kills',num(profile.wrecks)],['fa-stopwatch','Best time',fmt(profile.best)],['fa-coins','Coins',num(profile.coins)]].map(([icon,label,value])=>
             <span key={label} className="min-w-0 px-1 py-4">
               <span className="block skew-x-12">
@@ -335,17 +341,16 @@ export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,o
                 <span className="race block truncate text-xl leading-tight tabular-nums">{value}</span></span></span>)}
         </button></div>}
       {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm px-1"><Challenge profile={profile} user={user}/></div>}
-      {screen==='menu'&&page==='ranks'?<Ranks user={user} onBack={back}/>:screen==='menu'&&page==='settings'?<Settings profile={profile} user={user} paints={paints} onBack={back}/>:
+      {screen==='menu'&&page==='ranks'?<Ranks key={visit} user={user} onBack={back}/>:screen==='menu'&&page==='profile'?<Profile data={{...profile,id:user?.uid}} onClose={back}/>:screen==='menu'&&page==='settings'?<Settings profile={profile} user={user} paints={paints} onBack={back}/>:
       <div className={`w-full max-w-sm flex flex-col items-center gap-3 ${screen==='menu'?'my-auto':''}`}>
-        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'Drift Police Chase'}</h1>}
+        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'Car Survival Battleground'}</h1>}
         {screen==='menu'&&<Garage profile={profile} paints={paints} drawCar={drawCar}/>}
         {screen==='over'&&<><p className="race text-3xl text-amber-300">{hud.time>hud.prevBest?'New record!':'Busted!'}</p>{children}</>}
         {screen==='pause'?<><Btn icon="fa-play" tone="red" onClick={onResume}>Resume</Btn><Btn icon="fa-rotate-right" onClick={onStart}>Restart</Btn><Btn icon="fa-house" onClick={onHome}>Main menu</Btn></>:
           screen==='over'&&<Btn icon="fa-flag-checkered" tone="red" onClick={onStart}>Race again</Btn>}
         {screen==='over'&&<Btn icon="fa-house" onClick={onHome}>Main menu</Btn>}
       </div>}
-      {screen==='menu'&&page==='home'&&<Nav onRanks={()=>setPage('ranks')} onPlay={play} onSettings={()=>setPage('settings')}/>}
-      {mine&&screen==='menu'&&<Profile data={{...profile,id:user?.uid}} onClose={()=>setMine(false)}/>}
+      {screen==='menu'&&<Nav page={page} onGo={p=>{setPage(p);setVisit(v=>v+1);}} onPlay={play}/>}
       {duel&&screen==='menu'&&<ChallengePrompt duel={duel} onAccept={accept} onDecline={()=>{clearInvite(duel.id);clearLink();setDuel(null);}}/>}
       {asking&&<NamePrompt onDone={startAs} onClose={()=>{setAsking(false);setAccepted(null);}}/>}
       <Toast msg={info} onDone={()=>setInfo('')}/>

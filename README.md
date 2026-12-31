@@ -1,4 +1,4 @@
-# Drift Police Chase
+# Car Survival Battleground
 
 1. Run `npm install`.
 2. In the Firebase console add a Web app.

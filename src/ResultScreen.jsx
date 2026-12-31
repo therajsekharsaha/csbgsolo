@@ -28,7 +28,7 @@ function Result({game,best,error,onAgain,onHome}){
   best=Math.max(best||0,game.time);
   const url=useRef(''),[note,setNote]=useState(''),blob=useRef(null);
   useEffect(()=>{const cv=makeCard(game,best);url.current=cv.toDataURL('image/png');cv.toBlob(b=>blob.current=b);},[best]);
-  const text=`I survived ${time} in Drift Police Chase. Can you beat me?`;
+  const text=`I survived ${time} in Car Survival Battleground. Can you beat me?`;
   const share=async()=>{
     try{const file=new File([blob.current],'my-escape.png',{type:'image/png'});await navigator.share({files:[file],text});}
     catch(e){if(e.name!=='AbortError')setNote('Sharing is blocked here. Save the image and post it.');}
