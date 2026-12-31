@@ -1,6 +1,7 @@
 import React,{useRef,useState,useEffect} from 'react';
 import Menu,{num} from './Menu.jsx';
-import {submitRun,saveProfile,watchProfile,startDuel,winDuel,loseDuel,DEFAULTS} from './firebase.js';
+import {playMusic} from './music.js';
+import {submitRun,saveProfile,watchProfile,watchTops,startDuel,winDuel,loseDuel,DEFAULTS} from './firebase.js';
 const scoreOf=g=>Math.floor(g.time*10)+g.coins+g.wrecks*100;
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const fmt=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(1).padStart(4,'0');
@@ -105,7 +106,7 @@ function fogTile(){
   return mist;
 }
 const AIR=1.1; // seconds in the air after a ramp
-const fresh=()=>({ramps:[],rdrop:2,beams:[],magnet:0,freeze:0,oil:0,oils:[],oilT:0,heal:0,power:0,raise:0,air:0,praise:null,wait:{},said:{},punch:0,kx:0,ky:0,maxDrift:0,nearAt:0,p:{x:0,y:0,a:-Math.PI/2,vx:0,vy:0,sp:0,turn:0,hold:0,hp:100,max:100,sc:1,len:260,tail:[]},got:0,paint:0,coins:0,near:0,picks:0,mi:0,base:0,floats:[],rings:[],debris:[],shield:3,obs:[],odrop:6,chain:0,chainT:0,stars:1,streak:0,streakT:0,beat:0,prevBest:0,count:3,ev:[],hits:[],stop:0,flash:0,lv:1,items:[],drop:1,msg:null,seen:1,cam:{x:0,y:0},safe:0,shake:0,feed:[],wrecks:0,tap:0,cops:[],skids:[],puffs:[],time:0,nitro:100,combo:0,spawn:2,drifting:false,boosting:false});
+const fresh=()=>({ramps:[],rdrop:2,beams:[],magnet:0,freeze:0,oil:0,oils:[],oilT:0,heal:0,power:0,raise:0,air:0,praise:null,wait:{},said:{},punch:0,kx:0,ky:0,maxDrift:0,nearAt:0,p:{x:0,y:0,a:-Math.PI/2,vx:0,vy:0,sp:0,turn:0,hold:0,hp:100,max:100,sc:1,len:260,tail:[]},got:0,paint:0,coins:0,near:0,picks:0,mi:0,base:0,floats:[],rings:[],debris:[],shield:3,obs:[],odrop:6,chain:0,chainT:0,stars:1,streak:0,streakT:0,beat:0,prevBest:0,count:3,ev:[],hits:[],stop:0,flash:0,lv:1,items:[],drop:1,msg:null,seen:1,cam:{x:0,y:0},safe:0,shake:0,feed:[],wrecks:0,cops:[],skids:[],puffs:[],time:0,nitro:100,combo:0,spawn:2,drifting:false,boosting:false});
 
 const sprites={};
 function glow(c,type,x,y,r,a){
@@ -445,10 +446,9 @@ function update(g,k,dt){
   const input=(k.right?1:0)-(k.left?1:0); // only screen touches and arrow keys steer
   p.turn+=(input-p.turn)*Math.min(1,(input?9:14)*dt);p.hold=Math.abs(input)>.95?p.hold+dt:0;
   const steer=p.turn,dk=k.drift||k.dl||k.dr; // drift only while a drift button (or Space) is held
-  g.tap-=dt;
   g.drifting=dk&&Math.abs(steer)>.4;
   if(g.nitro<=0)g.empty=true;else if(g.nitro>=20)g.empty=false;
-  g.boosting=(k.boost||k.bl||k.br||k.tapHold!=null||g.tap>0)&&!g.empty&&g.nitro>0;
+  g.boosting=(k.boost||k.bl||k.br)&&!g.empty&&g.nitro>0;
   if(g.boosting&&!p.boosting){g.shake=7;g.rings.push({x:p.x,y:p.y,col:'rgba(160,200,255,.7)',l:.35});g.ev.push({type:'whoosh'});}
   p.a+=steer*(g.drifting?5:3.4)*dt;
   const speed=g.boosting?1420:g.drifting?880:980;
@@ -1018,7 +1018,7 @@ async function makeCard(g,svg){
   [[g.wrecks,'Cops destroyed',110],[g.coins,'Coins stolen',555]].forEach(([n,label,x])=>{
     box(x,1260,415,230,48,'rgba(255,255,255,.05)','rgba(168,85,247,.6)');
     text(String(n),x+207,1385,110,'#fff');text(label,x+207,1450,42,'#d8b4fe');});
-  text('Car Survival Battleground',540,1580,40,'#aab3cf');
+  text('Drift Police Chase',540,1580,40,'#aab3cf');
   return cv;
 }
 
@@ -1046,14 +1046,23 @@ function FrontCar({col:[dark,light]}){
   </svg>;
 }
 
-function Result({game,best,error,onAgain,onHome}){
+// the three all-time records and who holds them
+function TopRecords({uid}){
+  const [tops,setTops]=useState({});
+  useEffect(()=>watchTops(setTops),[]);
+  return <div className="w-full">
+    {/* <p className="mb-1 text-xs text-amber-300"><i className="fa-solid fa-crown mr-1"></i>Top records</p> */}
+  </div>;
+}
+
+function Result({game,best,uid,error,onAgain,onHome}){
   const record=game.time>game.prevBest,time=fmt(game.time);
   best=Math.max(best||0,game.time);
   const [note,setNote]=useState(''),blob=useRef(null);
   const carBox=useRef();
   useEffect(()=>{makeCard(game,carBox.current.querySelector('svg')).then(cv=>{cv.toBlob(b=>blob.current=b);})
     .catch(()=>setNote('Could not make the image. Take a screenshot instead.'));},[]);
-  const text=`I survived ${time} in Car Survival Battleground. Can you beat me? ${location.origin+location.pathname}?ref=1`;
+  const text=`I survived ${time} in Drift Police Chase. Can you beat me? ${location.origin+location.pathname}?ref=1`;
   const share=async()=>{
     try{const file=new File([blob.current],'my-escape.png',{type:'image/png'});await navigator.share({files:[file],text});}
     catch(e){if(e.name!=='AbortError')setNote('Sharing is blocked here. Take a screenshot and post it.');}
@@ -1061,6 +1070,7 @@ function Result({game,best,error,onAgain,onHome}){
   return <div className="scroll absolute inset-0 z-20 overflow-y-auto overflow-x-hidden text-white text-center" style={{background:'#0b0414'}}>
     <button aria-label="Main menu" onClick={onHome} className="toon toon-sm absolute left-3 w-11 h-11 z-10 bg-slate-900/40" style={{position:'absolute',top:'calc(12px + env(safe-area-inset-top, 0px))'}}><i className="fa-solid fa-house"></i></button>
     <div className="min-h-full w-full max-w-md mx-auto flex flex-col items-center justify-evenly gap-2 px-6 pt-14 pb-4 italic font-extrabold" style={{paddingBottom:'calc(16px + env(safe-area-inset-bottom, 0px))'}}>
+      <TopRecords uid={uid}/>
       <div>
         <span key={String(record)}><i className={`fa-solid ${record?'fa-trophy text-amber-300':'fa-handcuffs'} text-5xl`}></i></span>
         <h2 className="text-5xl mt-2 -rotate-3">{record?'New record!':'Busted!'}</h2>
@@ -1234,6 +1244,8 @@ function App(){
   const [account,setAccount]=useState({profile:DEFAULTS,user:null,error:''});
   const {profile,user,error}=account,live=useRef(profile);live.current=profile;
   useEffect(()=>watchProfile(setAccount),[]);
+  // lobby tune on the menu and result screen, race tune while driving, quiet when paused
+  useEffect(()=>playMusic(!profile.music||screen==='pause'?null:screen==='play'?'race':'lobby'),[screen,profile.music]);
   useEffect(()=>{sfx.muted=!profile.sound;if(sfx.out)sfx.out.gain.value=profile.sound?.6:0;
     if(mode.current==='menu')dress(game.current,profile);},[profile]);
   const steerTouch=(id,side)=>{
@@ -1243,18 +1255,10 @@ function App(){
     keys.current.left=last==='left';keys.current.right=last==='right';
   };
   const press=e=>{
-    const k=keys.current,side=e.clientX<e.currentTarget.clientWidth/2?'left':'right',now=performance.now(),last=k.lastTap;
-    // the first tap must be quick, so holding to steer never counts as a tap
-    if(last&&last.side===side&&last.up&&last.up-last.down<220&&now-last.up<280){game.current.tap=.9;k.tapHold=e.pointerId;k.lastTap=null;}
-    else k.lastTap={side,down:now,id:e.pointerId};
+    const side=e.clientX<e.currentTarget.clientWidth/2?'left':'right';
     e.currentTarget.setPointerCapture(e.pointerId);steerTouch(e.pointerId,side);
   };
-  const release=e=>{
-    const k=keys.current;
-    if(k.lastTap&&k.lastTap.id===e.pointerId)k.lastTap.up=performance.now();
-    if(k.tapHold===e.pointerId)k.tapHold=null;
-    steerTouch(e.pointerId);
-  };
+  const release=e=>steerTouch(e.pointerId);
   const go=m=>{mode.current=m;setScreen(m);keys.current={};};
   const start=()=>{sfx.init();game.current=fresh();dress(game.current,live.current);game.current.prevBest=live.current.best;
     sfx.tone(520,520,.18,'square',.2);setHud({...game.current});go('play');};
@@ -1368,7 +1372,6 @@ function App(){
         <button aria-label="Pause" className="toon toon-sm w-11 h-11 bg-slate-900/40" onClick={()=>go(screen==='pause'?'play':'pause')}><i className="fa-solid fa-pause"></i></button>
         <button aria-label="Sound" className="toon toon-sm w-11 h-11 bg-slate-900/40" onClick={()=>saveProfile({sound:!profile.sound})}><i key={String(profile.sound)} className={`fa-solid ${profile.sound?'fa-volume-high':'fa-volume-xmark'}`}></i></button></div>
       {(hud.count>0||hud.time<.7)&&screen!=='over'&&<div key={Math.ceil(hud.count)} className="race absolute top-1/4 w-full text-center text-8xl text-amber-300 pointer-events-none animate-bounce">{hud.count>0?Math.ceil(hud.count):'GO!'}</div>}
-      {screen==='play'&&hud.count>0&&<div className="absolute top-[42%] w-full text-center text-white font-bold pointer-events-none">Double-tap to boost.</div>}
       {screen==='play'&&hud.praise&&hud.time-hud.praise.t<1.2&&<div key={hud.praise.t} className={`praise race absolute top-[22%] w-full px-4 text-center leading-none pointer-events-none ${hud.praise.big?'praise-big text-5xl':'text-3xl'}`} style={{color:hud.praise.col}}>{hud.praise.text}</div>}
       {hud.msg&&hud.time-hud.msg.t<1.5&&<div className="race absolute top-1/3 w-full text-center text-2xl text-white pointer-events-none">{hud.msg.text}</div>}
       {screen==='play'&&hud.p.hp<=30&&<div className="absolute inset-0 pointer-events-none animate-pulse" style={{boxShadow:'inset 0 0 80px 25px rgba(255,0,30,.7)'}}></div>}
@@ -1384,7 +1387,7 @@ function App(){
             <i className={`fa-solid ${'fa-rotate'} block`}></i><span className="block text-xs">DRIFT</span></button>
         </div>;})}
     </React.Fragment>}
-    {screen==='over'&&<Result game={hud} best={profile.best} error={error} onAgain={start} onHome={()=>{game.current=fresh();dress(game.current,profile);go('menu');}}/>}
+    {screen==='over'&&<Result game={hud} best={profile.best} uid={user?.uid} error={error} onAgain={start} onHome={()=>{game.current=fresh();dress(game.current,profile);go('menu');}}/>}
     {(screen==='menu'||screen==='pause')&&<Menu screen={screen} profile={profile} user={user} error={error} paints={PAINTS} drawCar={drawCar} hud={hud} fmt={fmt}
       onStart={start} onChallenge={startChallenge} onResume={()=>go('play')} onHome={()=>{game.current=fresh();dress(game.current,profile);go('menu');}}></Menu>}
   </div>;

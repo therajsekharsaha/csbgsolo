@@ -16,7 +16,7 @@ export const ready=!missing.length;
 const app=ready?initializeApp(config):null;
 const auth=app&&getAuth(app), db=app&&getDatabase(app);
 
-export const DEFAULTS={name:'Driver',best:0,score:0,coins:0,paint:0,sound:true,insta:'',photo:'',runs:0,wrecks:0,wins:0,losses:0,streak:0,bestKills:0,bestCoins:0};
+export const DEFAULTS={name:'Driver',best:0,score:0,coins:0,paint:0,sound:true,music:true,insta:'',photo:'',runs:0,wrecks:0,wins:0,losses:0,streak:0,bestKills:0,bestCoins:0};
 const clean=n=>(n||'').trim().slice(0,16)||'Driver';
 let profile={...DEFAULTS},user=null,stop=null,stopDuels=null,error='';
 const listeners=new Set();

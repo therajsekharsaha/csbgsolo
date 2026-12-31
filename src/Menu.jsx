@@ -202,6 +202,7 @@ function Settings({profile,user,paints,onBack}){
   const run=(fn,done='')=>async()=>{setNote(null);try{await fn();if(done)setNote({text:done});}catch(e){setNote({text:WHY[e.code]||e.message,bad:true});throw e;}};
   const signIn=run(()=>{if(!ready)throw new Error('Add your Firebase keys to .env to sign in.');return loginGoogle();},'Signed in');
   const sound=on=>on!==profile.sound&&run(()=>saveProfile({sound:on}),on?'Sound on':'Sound off')().catch(()=>{});
+  const music=on=>on!==profile.music&&run(()=>saveProfile({music:on}),on?'Music on':'Music off')().catch(()=>{});
   return <Page title="Settings" icon="fa-gear" onBack={onBack}>
     <div className="flex items-center gap-3 text-left"><Avatar src={profile.photo}/>
       <div className="min-w-0"><p className="race truncate text-2xl">{profile.name}</p>
@@ -214,6 +215,11 @@ function Settings({profile,user,paints,onBack}){
       <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0b0f22] p-1.5">
         {[[true,'On','bg-emerald-500 border-emerald-800'],[false,'Off','bg-rose-600 border-rose-900']].map(([on,label,tone])=>
           <button key={label} aria-pressed={profile.sound===on} onClick={()=>sound(on)} className={`race rounded-lg border-b-4 py-2 text-xl ${profile.sound===on?tone:'border-transparent text-slate-500'}`}>{label}</button>)}
+      </div></Panel>
+    <Panel title="Music" icon="fa-music">
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#0b0f22] p-1.5">
+        {[[true,'On','bg-emerald-500 border-emerald-800'],[false,'Off','bg-rose-600 border-rose-900']].map(([on,label,tone])=>
+          <button key={label} aria-label={'Music '+label} aria-pressed={profile.music===on} onClick={()=>music(on)} className={`race rounded-lg border-b-4 py-2 text-xl ${profile.music===on?tone:'border-transparent text-slate-500'}`}>{label}</button>)}
       </div></Panel>
     {(!ready||user?.isAnonymous)&&<Google onAct={signIn}/>}
     {ready&&user&&!user.isAnonymous&&<Btn icon="fa-right-from-bracket" tone="red" onClick={run(logout,'Logged out')}>Log out</Btn>}
@@ -256,7 +262,7 @@ function Challenge({profile,user}){
     setNote(null);
     if(!played)return setNote({text:'Play one race first, then challenge a friend.'});
     if(!ready||!user)return setNote({text:'Not connected yet. Try again in a moment.',bad:true});
-    const url=location.origin+location.pathname+'?c='+user.uid,text=`${profile.name} challenges you in Car Survival Battleground. Can you beat ${Number(profile.best).toFixed(1)}s?`;
+    const url=location.origin+location.pathname+'?c='+user.uid,text=`${profile.name} challenges you in Drift Police Chase. Can you beat ${Number(profile.best).toFixed(1)}s?`;
     try{
       if(navigator.share)await navigator.share({text,url});
       else{await navigator.clipboard.writeText(text+' '+url);setNote({text:'Challenge link copied'});}
@@ -343,7 +349,7 @@ export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,o
       {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm px-1"><Challenge profile={profile} user={user}/></div>}
       {screen==='menu'&&page==='ranks'?<Ranks key={visit} user={user} onBack={back}/>:screen==='menu'&&page==='profile'?<Profile data={{...profile,id:user?.uid}} onClose={back}/>:screen==='menu'&&page==='settings'?<Settings profile={profile} user={user} paints={paints} onBack={back}/>:
       <div className={`w-full max-w-sm flex flex-col items-center gap-3 ${screen==='menu'?'my-auto':''}`}>
-        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'Car Survival Battleground'}</h1>}
+        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'Drift Police Chase'}</h1>}
         {screen==='menu'&&<Garage profile={profile} paints={paints} drawCar={drawCar}/>}
         {screen==='over'&&<><p className="race text-3xl text-amber-300">{hud.time>hud.prevBest?'New record!':'Busted!'}</p>{children}</>}
         {screen==='pause'?<><Btn icon="fa-play" tone="red" onClick={onResume}>Resume</Btn><Btn icon="fa-rotate-right" onClick={onStart}>Restart</Btn><Btn icon="fa-house" onClick={onHome}>Main menu</Btn></>:
