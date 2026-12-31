@@ -16,7 +16,7 @@ export const ready=!missing.length;
 const app=ready?initializeApp(config):null;
 const auth=app&&getAuth(app), db=app&&getDatabase(app);
 
-export const DEFAULTS={name:'Driver',best:0,score:0,coins:0,paint:0,sound:true,insta:'',photo:'',runs:0,wrecks:0,wins:0,losses:0,streak:0};
+export const DEFAULTS={name:'Driver',best:0,score:0,coins:0,paint:0,sound:true,insta:'',photo:'',runs:0,wrecks:0,wins:0,losses:0,streak:0,bestKills:0,bestCoins:0};
 const clean=n=>(n||'').trim().slice(0,16)||'Driver';
 let profile={...DEFAULTS},user=null,stop=null,stopDuels=null,error='';
 const listeners=new Set();
@@ -34,6 +34,12 @@ async function publishStats(uid,p){
   try{await update(ref(db,'leaderboard/'+uid),stats);}catch(e){console.warn('[firebase] profile stats not published',e);}
 }
 
+// most kills and most coins in a single match. Written apart, so old database rules cannot break the other stats
+async function publishRecords(uid,p){
+  try{await update(ref(db,'leaderboard/'+uid),{bestKills:p?.bestKills||0,bestCoins:p?.bestCoins||0});}
+  catch(e){console.warn('[firebase] match records not published, check the database rules',e);}
+}
+
 // copy the Google account photo, joining date and stats to the profile and the ranks entry
 async function syncPublic(u){
   const photo=u?.providerData.find(p=>p.providerId==='google.com')?.photoURL;
@@ -44,7 +50,9 @@ async function syncPublic(u){
     const s=await get(ref(db,'leaderboard/'+u.uid));
     if(!s.exists())return;
     if(photo)await update(ref(db,'leaderboard/'+u.uid),{photo});
-    await publishStats(u.uid,(await get(ref(db,'users/'+u.uid))).val());
+    const mine=(await get(ref(db,'users/'+u.uid))).val();
+    await publishStats(u.uid,mine);
+    await publishRecords(u.uid,mine);
   }catch(e){fail('Photo not saved',e);}
 }
 
@@ -84,7 +92,9 @@ export async function submitRun(time,score,coins=0,wrecks=0){
     score:Math.max(score||0,old?.score||0),
     coins:(old?.coins||0)+(coins||0),
     runs:(old?.runs||0)+1,
-    wrecks:(old?.wrecks||0)+(wrecks||0)});
+    wrecks:(old?.wrecks||0)+(wrecks||0),
+    bestKills:Math.max(wrecks||0,old?.bestKills||0),
+    bestCoins:Math.max(coins||0,old?.bestCoins||0)});
   if(!ready){profile=add(profile);emit();return;}
   const u=user||await whenSignedIn; // a run finished before sign-in is saved once sign-in completes
   try{
@@ -92,6 +102,7 @@ export async function submitRun(time,score,coins=0,wrecks=0){
     const p=res.snapshot.val();
     await set(ref(db,'leaderboard/'+u.uid),{name:clean(p.name),best:p.best,score:p.score,insta:p.insta||'',photo:p.photo||''});
     await publishStats(u.uid,p);
+    await publishRecords(u.uid,p);
   }catch(e){fail('Score not saved',e);}
 }
 
@@ -155,10 +166,38 @@ export async function winDuel(duel){
   await changeRecord(p=>({losses:Math.max(0,p.losses-1),wins:p.wins+1,streak:duel.before+1})).catch(e=>fail('Challenge win not saved',e));
 }
 
+// ---- direct challenges: send one to a friend's player ID, no link needed ----
+export async function sendChallenge(id){
+  if(!ready)throw new Error('Not connected to the database.');
+  const u=user||await whenSignedIn;
+  if(id===u.uid)throw new Error('That is your own ID.');
+  if(!/^[\w-]{1,128}$/.test(id)||!(await get(ref(db,'leaderboard/'+id))).exists())throw new Error('No player found with this ID.');
+  await set(ref(db,'invites/'+id+'/'+u.uid),{at:serverTimestamp()});
+}
+// calls cb with the ID of a player who has challenged you
+export function watchInvites(cb){
+  if(!ready||!user)return()=>{};
+  return onValue(ref(db,'invites/'+user.uid),s=>{const id=Object.keys(s.val()||{})[0];if(id)cb(id);},e=>console.warn('[firebase] challenges not read, check the database rules',e));
+}
+export function clearInvite(id){
+  if(ready&&user)set(ref(db,'invites/'+user.uid+'/'+id),null).catch(e=>console.warn('[firebase] challenge not cleared',e));
+}
+
 export function watchRanks(cb,onError){
   return onValue(query(ref(db,'leaderboard'),orderByChild('best'),limitToLast(20)),snap=>{
     const rows=[];snap.forEach(c=>{rows.push({id:c.key,...c.val()});});cb(rows.reverse());
   },e=>onError(e.message));
+}
+
+// the player holding each record; cb gets {best,bestKills,bestCoins}, updated live
+export function watchTops(cb){
+  if(!ready)return()=>{};
+  const tops={};
+  const stops=['best','bestKills','bestCoins'].map(key=>onValue(query(ref(db,'leaderboard'),orderByChild(key),limitToLast(1)),snap=>{
+    let top=null;snap.forEach(c=>{const v=c.val();if(v[key]>0)top={id:c.key,name:clean(v.name),photo:v.photo||'',value:v[key]};});
+    tops[key]=top;cb({...tops});
+  },e=>console.warn('[firebase] record not read',e)));
+  return()=>stops.forEach(s=>s());
 }
 
 export async function loginGoogle(){

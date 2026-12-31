@@ -1,5 +1,5 @@
 import React,{useEffect,useState,useRef} from 'react';
-import {ready,watchRanks,readChallenge,saveProfile,loginGoogle,logout} from './firebase.js';
+import {ready,watchRanks,watchTops,readChallenge,sendChallenge,watchInvites,clearInvite,saveProfile,loginGoogle,logout} from './firebase.js';
 
 // 950, 1k, 1.5k, 1M (rounds down, so a balance never looks bigger than it is)
 const compact=new Intl.NumberFormat('en-US',{notation:'compact',maximumFractionDigits:1,roundingMode:'trunc'});
@@ -30,14 +30,13 @@ function Act({onAct,className='',children}){
   return <button disabled={st==='busy'} onClick={go} className={`race rounded-xl border-b-4 px-4 py-2 min-w-[4.5rem] text-lg ${st==='done'?'pop bg-emerald-500 border-emerald-800':st==='fail'?'pop bg-red-600 border-red-900':'bg-gradient-to-b from-orange-500 to-red-700 border-red-950'} ${className}`}>
     {st==='busy'?<span className="spin"></span>:st==='done'?'✓ Done':st==='fail'?'✕ Failed':children}</button>;
 }
-function Garage({profile,paints,kits,drawCar}){
+function Garage({profile,paints,drawCar}){
   const [n,setN]=useState(profile.paint||0),[note,setNote]=useState(''),cv=useRef(),startX=useRef(null);
   useEffect(()=>setN(profile.paint||0),[profile.paint]);
-  const q=paints[n],open=profile.coins>=q.cost,kit=kits[profile.kit]?profile.kit:0;
-  const fit=(k,i)=>{if(profile.coins<k.cost)return setNote(`${k.name} kit: ${num(k.cost-profile.coins)} more coins needed`);setNote('');saveProfile({kit:i}).catch(e=>setNote(e.message));};
+  const q=paints[n],open=profile.coins>=q.cost;
   useEffect(()=>{const c=cv.current.getContext('2d');c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,480,440);
     c.translate(240,222);c.scale(6.4,6.4);
-    drawCar(c,{x:0,y:0,a:-Math.PI/2,sc:1,bare:true,kit},q.col,false,0);},[n,kit]);
+    drawCar(c,{x:0,y:0,a:-Math.PI/2,sc:1,bare:true},q.col,false,0);},[n]);
   const move=d=>{const k=(n+d+paints.length)%paints.length,next=paints[k];setN(k);setNote('');
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){ // new car drives in from the side you pressed
       cv.current.animate([{transform:`translateX(${d*120}px) rotate(${d*18}deg) scale(.7)`,opacity:0},{transform:`translateX(${-d*10}px) rotate(${-d*4}deg) scale(1.08)`,opacity:1,offset:.7},{transform:'none'}],{duration:380,easing:'ease-out'});
@@ -54,10 +53,6 @@ function Garage({profile,paints,kits,drawCar}){
     </div>
     <p className="race inline-block -skew-x-12 rounded-md border-[3px] border-slate-950 bg-amber-400 px-6 text-2xl text-slate-950 shadow-[0_5px_0_#070a16]" style={{textShadow:'none'}}>{q.name}</p>
     <p role="status" className="mt-2 min-h-5 text-sm font-bold text-amber-300">{!open&&<i className="fa-solid fa-lock mr-2"></i>}{note||(open?'':`Locked: ${num(q.cost-profile.coins)} more coins needed`)}</p>
-    <div role="group" aria-label="Body kit" className="grid grid-cols-4 gap-2 px-1">{kits.map((k,i)=><button key={k.name} aria-pressed={kit===i} onClick={()=>fit(k,i)}
-      className={`rounded-lg border-[3px] border-slate-950 py-1 shadow-[0_4px_0_#070a16] ${kit===i?'bg-amber-400 text-slate-950':'bg-[#1b2140]'}`} style={kit===i?{textShadow:'none'}:undefined}>
-      <span className="race block text-sm leading-tight">{k.name}</span>
-      <span className="block text-[10px] leading-tight">{profile.coins<k.cost?<><i className="fa-solid fa-lock mr-1"></i>{num(k.cost)}</>:kit===i?'Fitted':'Fit'}</span></button>)}</div>
   </div>;
 }
 // Google account photo, with an icon when there is none
@@ -117,9 +112,11 @@ const day=t=>t?new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'shor
 
 // full screen driver card, opened from Ranks or from your own name on the menu
 function Profile({data,rank,onClose}){
+  const [copied,setCopied]=useState('');
+  const copy=async()=>{try{await navigator.clipboard.writeText(data.id);setCopied('Copied');}catch{setCopied('Press and hold the ID to copy it');}};
   useEffect(()=>{const key=e=>{if(e.key==='Escape')onClose();};addEventListener('keydown',key);return()=>removeEventListener('keydown',key);},[]);
   const stats=[
-    ['fa-stopwatch','Best time',data.best?Number(data.best).toFixed(1)+'s':'—'],['fa-flag-checkered','Matches played',data.runs?num(data.runs):'—'],
+    ['fa-flag-checkered','Matches played',data.runs?num(data.runs):'—'],
     ['fa-trophy','Challenges won',num(data.wins)],['fa-heart-crack','Challenges lost',num(data.losses)]];
   return <div role="dialog" aria-modal="true" aria-label={`${data.name} profile`} className="scroll menu-bg fixed inset-0 z-50 overflow-y-auto text-white text-center">
     <div className="mx-auto p-5" style={{maxWidth:424,paddingBottom:'calc(24px + env(safe-area-inset-bottom, 0px))'}}>
@@ -129,14 +126,41 @@ function Profile({data,rank,onClose}){
           <p className="race max-w-full truncate text-3xl">{data.name}</p>
           <p className="text-sm text-slate-300"><i className="fa-solid fa-calendar-days mr-2 text-amber-300"></i>Joined {day(data.joined)}</p>
           {rank&&<p className="race -skew-x-12 rounded-md border-[3px] border-slate-950 bg-amber-400 px-4 text-lg text-slate-950" style={{textShadow:'none'}}>Rank #{rank}</p>}
+          {data.id&&<div className="w-full flex gap-2 text-left">
+            <p className={field+' break-all text-xs'} style={{userSelect:'text',WebkitUserSelect:'text'}}><span className="block text-slate-400">Player ID</span>{data.id}</p>
+            <button onClick={copy} aria-label="Copy player ID" className="rounded-xl border-[3px] border-slate-950 bg-amber-400 px-4 text-slate-950" style={{textShadow:'none'}}><i className="fa-solid fa-copy"></i></button></div>}
+          {copied&&<p role="status" className="text-sm font-bold text-emerald-400">{copied}</p>}
           {data.insta&&<a href={'https://www.instagram.com/'+encodeURIComponent(data.insta)+'/'} target="_blank" rel="noopener noreferrer" className={`${plate} max-w-full truncate rounded-full bg-gradient-to-tr from-amber-500 via-pink-600 to-purple-600 px-5 py-2 font-bold`}><i className="fa-brands fa-instagram mr-2"></i>@{data.insta}</a>}
         </div>
         <div className={`${plate} rounded-2xl bg-gradient-to-b from-orange-500 to-red-700 py-3`}>
           <p className="race text-4xl"><i className="fa-solid fa-fire mr-2 text-amber-300"></i>{num(data.streak)}</p>
           <p className="text-sm font-bold">Challenge win streak</p></div>
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4">{stats.map(([icon,label,value])=><Stat key={label} icon={icon} label={label} value={value}/>)}</div>
+        <div>
+          <h3 className="race mb-2 text-xl text-amber-300"><i className="fa-solid fa-crown mr-2"></i>Best in one match</h3>
+          <div className="grid grid-cols-3 gap-2">
+            <Stat icon="fa-stopwatch" label="Survival" value={data.best?Number(data.best).toFixed(1)+'s':'—'}/>
+            <Stat icon="fa-car-burst" label="Kills" value={num(data.bestKills)}/>
+            <Stat icon="fa-coins" label="Coins" value={num(data.bestCoins)}/>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2">{stats.map(([icon,label,value])=><Stat key={label} icon={icon} label={label} value={value}/>)}</div>
       </Page>
     </div>
+  </div>;
+}
+
+// the three all-time records and who holds them
+function TopChips({user}){
+  const [tops,setTops]=useState({});
+  useEffect(()=>{if(ready&&user)return watchTops(setTops);},[user?.uid]);
+  return <div className="grid grid-cols-3 gap-2">
+    {[['best','fa-stopwatch','Survival',v=>Number(v).toFixed(1)+'s'],['bestKills','fa-car-burst','Kills',num],['bestCoins','fa-coins','Coins',num]].map(([key,icon,label,show])=>{const top=tops[key],me=top&&top.id===user?.uid;
+      return <div key={key} className={`${plate} min-w-0 flex flex-col items-center gap-1 rounded-2xl bg-gradient-to-b px-1 py-2 ${me?'from-orange-500 to-red-700':'from-[#343f72] to-[#1b2140]'}`}>
+        <p className="text-[11px] font-bold"><i className={`fa-solid ${icon} mr-1 text-amber-300`}></i>Top {label.toLowerCase()}</p>
+        <Avatar src={top?.photo}/>
+        <p className="race text-lg leading-tight tabular-nums text-amber-300">{top?show(top.value):'—'}</p>
+        <p className="w-full truncate text-xs font-bold">{top?(me?'You':top.name):'No record'}</p>
+      </div>;})}
   </div>;
 }
 
@@ -145,6 +169,7 @@ function Ranks({user,onBack}){
   const at=rows?rows.findIndex(r=>r.id===open):-1;
   useEffect(()=>{if(ready&&user)return watchRanks(setRows,setError);},[user?.uid]);
   return <Page title="Ranks" icon="fa-ranking-star" onBack={onBack}>
+    {ready&&<TopChips user={user}/>}
     {!ready?<Notice icon="fa-key">Add your Firebase keys to .env to see ranks.</Notice>
     :error?<Notice icon="fa-triangle-exclamation">{error}</Notice>
     :!rows?<Notice icon="fa-stopwatch"><span className="spin mr-2"></span>Loading ranks…</Notice>
@@ -210,6 +235,17 @@ function ChallengePrompt({duel,onAccept,onDecline}){
 // the big share button in the lobby
 function Challenge({profile,user}){
   const [note,setNote]=useState(null),played=profile.best>0;
+  const [open,setOpen]=useState(false),[friend,setFriend]=useState('');
+  const copy=async()=>{try{await navigator.clipboard.writeText(user.uid);setNote({text:'Your ID is copied'});}catch{setNote({text:'Press and hold your ID to copy it',bad:true});}};
+  const send=async()=>{
+    try{await sendChallenge(friend.trim());setFriend('');setOpen(false);setNote({text:'Challenge sent'});}
+    catch(e){setNote({text:e.message,bad:true});throw e;}
+  };
+  const show=()=>{
+    if(!played)return setNote({text:'Play one race first, then challenge a friend.'});
+    if(!ready||!user)return setNote({text:'Not connected yet. Try again in a moment.',bad:true});
+    setNote(null);setOpen(true);
+  };
   const share=async()=>{
     setNote(null);
     if(!played)return setNote({text:'Play one race first, then challenge a friend.'});
@@ -221,11 +257,26 @@ function Challenge({profile,user}){
     }catch(e){if(e.name!=='AbortError')setNote({text:'Copy this link: '+url,bad:true});}
   };
   return <>
-    <button onClick={share} className="w-full flex items-center gap-3 rounded-2xl border-[3px] border-slate-950 bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-4 py-3 text-left shadow-[0_6px_0_#070a16]">
+    <button onClick={show} className="w-full flex items-center gap-3 rounded-2xl border-[3px] border-slate-950 bg-gradient-to-r from-fuchsia-600 to-indigo-600 px-4 py-3 text-left shadow-[0_6px_0_#070a16]">
       <i className="fa-solid fa-flag-checkered text-3xl text-amber-300"></i>
       <span className="flex-1 min-w-0"><span className="race block text-xl leading-tight">Challenge a friend</span>
-        <span className="block text-xs font-bold">{played?`Can they beat your ${Number(profile.best).toFixed(1)}s?`:'Race once to unlock your link'}</span></span>
-      <i className="fa-solid fa-share-nodes text-2xl"></i></button>
+        <span className="block text-xs font-bold">{played?`Can they beat your ${Number(profile.best).toFixed(1)}s?`:'Race once to unlock challenges'}</span></span>
+      <i className="fa-solid fa-paper-plane text-2xl"></i></button>
+    {open&&<div role="dialog" aria-modal="true" aria-label="Challenge a friend" className="scroll fixed inset-0 z-40 flex overflow-y-auto p-5 bg-black/85">
+      <div className="pop m-auto w-full max-w-sm flex flex-col gap-3 rounded-2xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] p-5 shadow-[0_7px_0_#070a16]">
+        <h2 className="race text-3xl">Challenge a friend</h2>
+        <p className="text-sm font-bold text-slate-300">Your player ID</p>
+        <div className="flex gap-2"><p className={field+' break-all text-xs'} style={{userSelect:'text',WebkitUserSelect:'text'}}>{user?.uid}</p>
+          <button onClick={copy} aria-label="Copy your ID" className="rounded-xl border-[3px] border-slate-950 bg-amber-400 px-4 text-slate-950" style={{textShadow:'none'}}><i className="fa-solid fa-copy"></i></button></div>
+        <p className="text-sm font-bold text-slate-300">Friend’s player ID</p>
+        <div className="flex gap-2"><input aria-label="Friend’s player ID" value={friend} onChange={e=>setFriend(e.target.value)} placeholder="Paste ID here" autoComplete="off" className={field}/>
+          <Act onAct={send}>Send</Act></div>
+        <div className="grid grid-cols-2 gap-3 mt-2">
+          <button onClick={share} className="race rounded-xl border-b-4 border-indigo-950 bg-gradient-to-r from-fuchsia-600 to-indigo-600 py-3 text-lg"><i className="fa-solid fa-share-nodes mr-2"></i>Share link</button>
+          <button onClick={()=>setOpen(false)} className="race rounded-xl border-b-4 border-rose-950 bg-rose-600 py-3 text-lg"><i className="fa-solid fa-xmark mr-2"></i>Close</button>
+        </div>
+      </div>
+    </div>}
     <Toast msg={note?.text} bad={note?.bad} onDone={()=>setNote(null)}/>
   </>;
 }
@@ -244,7 +295,7 @@ function NamePrompt({onDone,onClose}){
   </div>;
 }
 
-export default function Menu({screen,profile,user,error,paints,kits,hud,fmt,onStart,onChallenge,onResume,onHome,drawCar,children}){
+export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,onChallenge,onResume,onHome,drawCar,children}){
   const [page,setPage]=useState('home');
   useEffect(()=>setPage('home'),[screen]);
   const back=()=>setPage('home');
@@ -262,32 +313,40 @@ export default function Menu({screen,profile,user,error,paints,kits,hud,fmt,onSt
     }).catch(()=>{if(live)setInfo('Could not load the challenge. Open the link again.');});
     return()=>{live=false;};
   },[screen,user?.uid]);
-  const accept=()=>{clearLink();setDuel(null);if(profile.name==='Driver'){setAccepted(duel);setAsking(true);}else onChallenge(duel);};
+  useEffect(()=>{
+    if(screen!=='menu'||!user)return;
+    let live=true;
+    const stop=watchInvites(from=>readChallenge(from).then(d=>{if(!live)return;
+      if(d?.target)setDuel(now=>now||d);else clearInvite(from);
+    }).catch(()=>{}));
+    return()=>{live=false;stop();};
+  },[screen,user?.uid]);
+  const accept=()=>{clearInvite(duel.id);clearLink();setDuel(null);if(profile.name==='Driver'){setAccepted(duel);setAsking(true);}else onChallenge(duel);};
   const [warn,setWarn]=useState('');
   useEffect(()=>setWarn(error),[error]);
   return <div className={`scroll ${screen==='pause'?'':'menu-bg'} absolute inset-0 overflow-y-auto text-white text-center`} style={{background:screen==='pause'?'rgba(10,12,24,.85)':undefined}}>
     <div className={`min-h-full flex flex-col items-center gap-4 p-5 ${screen==='menu'&&page!=='home'?'justify-start':'justify-center'} ${screen==='menu'&&page==='home'?'pb-32 !pt-3':''}`}>
-      {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm flex items-center gap-2 px-1">
-        <button aria-label="View your profile" onClick={()=>setMine(true)} className="shrink-0 rounded-full border-[3px] border-amber-400 bg-[#1b2140] shadow-[0_5px_0_#070a16]"><Avatar src={profile.photo} size="w-12 h-12 text-xl"/></button>
-        <div className="flex-1 min-w-0 grid grid-cols-3 divide-x-[3px] divide-slate-950 overflow-hidden rounded-xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] shadow-[0_5px_0_#070a16]">
+      {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm shrink-0 px-2 my-3 italic">
+        <button aria-label="View your profile" onClick={()=>setMine(true)} className="w-full grid grid-cols-3 divide-x-[3px] divide-slate-950 -skew-x-12 overflow-hidden rounded-2xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] shadow-[0_6px_0_#070a16]">
           {[['fa-car-burst','Kills',num(profile.wrecks)],['fa-stopwatch','Best time',fmt(profile.best)],['fa-coins','Coins',num(profile.coins)]].map(([icon,label,value])=>
-            <div key={label} className="min-w-0 px-0.5 py-1">
-              <div className="race truncate text-sm leading-tight tabular-nums"><i className={`fa-solid ${icon} mr-1 text-xs text-amber-300`}></i>{value}</div>
-              <div className="text-[10px] text-slate-300">{label}</div></div>)}
-        </div></div>}
+            <span key={label} className="min-w-0 px-1 py-4">
+              <span className="block skew-x-12">
+                <i className={`fa-solid ${icon} block mb-1 text-xl text-amber-300`}></i>
+                <span className="race block truncate text-xl leading-tight tabular-nums">{value}</span></span></span>)}
+        </button></div>}
       {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm px-1"><Challenge profile={profile} user={user}/></div>}
       {screen==='menu'&&page==='ranks'?<Ranks user={user} onBack={back}/>:screen==='menu'&&page==='settings'?<Settings profile={profile} user={user} paints={paints} onBack={back}/>:
       <div className={`w-full max-w-sm flex flex-col items-center gap-3 ${screen==='menu'?'my-auto':''}`}>
         {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'Drift Police Chase'}</h1>}
-        {screen==='menu'&&<Garage profile={profile} paints={paints} kits={kits} drawCar={drawCar}/>}
+        {screen==='menu'&&<Garage profile={profile} paints={paints} drawCar={drawCar}/>}
         {screen==='over'&&<><p className="race text-3xl text-amber-300">{hud.time>hud.prevBest?'New record!':'Busted!'}</p>{children}</>}
         {screen==='pause'?<><Btn icon="fa-play" tone="red" onClick={onResume}>Resume</Btn><Btn icon="fa-rotate-right" onClick={onStart}>Restart</Btn><Btn icon="fa-house" onClick={onHome}>Main menu</Btn></>:
           screen==='over'&&<Btn icon="fa-flag-checkered" tone="red" onClick={onStart}>Race again</Btn>}
         {screen==='over'&&<Btn icon="fa-house" onClick={onHome}>Main menu</Btn>}
       </div>}
       {screen==='menu'&&page==='home'&&<Nav onRanks={()=>setPage('ranks')} onPlay={play} onSettings={()=>setPage('settings')}/>}
-      {mine&&screen==='menu'&&<Profile data={profile} onClose={()=>setMine(false)}/>}
-      {duel&&screen==='menu'&&<ChallengePrompt duel={duel} onAccept={accept} onDecline={()=>{clearLink();setDuel(null);}}/>}
+      {mine&&screen==='menu'&&<Profile data={{...profile,id:user?.uid}} onClose={()=>setMine(false)}/>}
+      {duel&&screen==='menu'&&<ChallengePrompt duel={duel} onAccept={accept} onDecline={()=>{clearInvite(duel.id);clearLink();setDuel(null);}}/>}
       {asking&&<NamePrompt onDone={startAs} onClose={()=>{setAsking(false);setAccepted(null);}}/>}
       <Toast msg={info} onDone={()=>setInfo('')}/>
       <Toast msg={warn} bad onDone={()=>setWarn('')}/>
