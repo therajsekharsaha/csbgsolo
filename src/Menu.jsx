@@ -272,7 +272,7 @@ function Challenge({profile,user}){
     setNote(null);
     if(!played)return setNote({text:'Play one race first, then challenge a friend.'});
     if(!ready||!user)return setNote({text:'Not connected yet. Try again in a moment.',bad:true});
-    const url=location.origin+location.pathname+'?c='+user.uid,text=`${profile.name} challenges you in Drift Police Chase. Can you beat ${mmss(profile.best)}?`;
+    const url=location.origin+location.pathname+'?c='+user.uid,text=`${profile.name} challenges you in CSBG : NO ESCAPE. Can you beat ${mmss(profile.best)}?`;
     try{
       if(navigator.share)await navigator.share({text,url});
       else{await navigator.clipboard.writeText(text+' '+url);setNote({text:'Challenge link copied'});}
@@ -323,9 +323,9 @@ export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,o
   useEffect(()=>setPage('home'),[screen]);
   const back=()=>setPage('home');
   const [asking,setAsking]=useState(false),[visit,setVisit]=useState(0);
-  const play=()=>invited&&profile.name==='Driver'?setAsking(true):setStory(true);
+  const play=()=>invited&&profile.name==='Driver'?setAsking(true):onStart();
   // start right away (sound needs the tap), and save in the background
-  const startAs=name=>{setAsking(false);saveProfile({name}).catch(()=>{});accepted?onChallenge(accepted):setStory(true);};
+  const startAs=name=>{setAsking(false);saveProfile({name}).catch(()=>{});accepted?onChallenge(accepted):onStart();};
   const [duel,setDuel]=useState(null),[accepted,setAccepted]=useState(null),[info,setInfo]=useState('');
   useEffect(()=>{
     if(screen!=='menu'||!incoming||!user)return;
@@ -358,10 +358,12 @@ export default function Menu({screen,profile,user,error,paints,hud,fmt,onStart,o
                 <span className="race block truncate text-xl leading-tight tabular-nums">{value}</span></span></span>)}
         </button></div>}
       {screen==='menu'&&page==='home'&&<div className="w-full max-w-sm px-1"><Challenge profile={profile} user={user}/></div>}
-      {story&&screen==='menu'&&<Story profile={profile} paints={paints} drawCar={drawCar} onFinish={()=>{setStory(false);onStart();}}/>}
+      {story&&screen==='menu'&&<Story profile={profile} paints={paints} drawCar={drawCar} onFinish={()=>setStory(false)}/>}
+      {screen==='menu'&&page==='home'&&<button onClick={()=>setStory(true)} className="toon toon-sm !fixed right-4 z-30 w-16 h-16 flex flex-col items-center justify-center bg-gradient-to-b from-fuchsia-600 to-indigo-600" style={{bottom:'calc(104px + env(safe-area-inset-bottom, 0px))'}}>
+        <i className="fa-solid fa-film text-xl"></i><span className="text-[10px]">Story</span></button>}
       {screen==='menu'&&page==='ranks'?<Ranks key={visit} user={user} onBack={back}/>:screen==='menu'&&page==='profile'?<Profile data={{...profile,id:user?.uid}} onClose={back}/>:screen==='menu'&&page==='settings'?<Settings profile={profile} user={user} paints={paints} onBack={back}/>:
       <div className={`w-full max-w-sm flex flex-col items-center gap-3 ${screen==='menu'?'my-auto':''}`}>
-        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'Drift Police Chase'}</h1>}
+        {screen!=='over'&&<h1 className={`race -rotate-3 ${screen==='pause'?'text-5xl':'text-4xl text-amber-300'}`} style={screen==='menu'?{WebkitTextStroke:'1.5px #0d1020',textShadow:'0 4px 0 #b91c1c,0 7px 0 #070a16'}:undefined}>{screen==='pause'?'Paused':'CSBG : NO ESCAPE'}</h1>}
         {screen==='menu'&&<Garage profile={profile} paints={paints} drawCar={drawCar}/>}
         {screen==='over'&&<><p className="race text-3xl text-amber-300">{hud.time>hud.prevBest?'New record!':'Busted!'}</p>{children}</>}
         {screen==='pause'?<><Btn icon="fa-play" tone="red" onClick={onResume}>Resume</Btn><Btn icon="fa-rotate-right" onClick={onStart}>Restart</Btn><Btn icon="fa-house" onClick={onHome}>Main menu</Btn></>:

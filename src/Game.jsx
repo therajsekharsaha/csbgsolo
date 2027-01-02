@@ -1019,7 +1019,7 @@ async function makeCard(g,svg){
   [[g.wrecks,'Cops destroyed',110],[g.coins,'Coins stolen',555]].forEach(([n,label,x])=>{
     box(x,1260,415,230,48,'rgba(255,255,255,.05)','rgba(168,85,247,.6)');
     text(String(n),x+207,1385,110,'#fff');text(label,x+207,1450,42,'#d8b4fe');});
-  text('Drift Police Chase',540,1580,40,'#aab3cf');
+  text('CSBG : NO ESCAPE',540,1580,40,'#aab3cf');
   return cv;
 }
 
@@ -1054,7 +1054,7 @@ function Result({game,best,error,onAgain,onHome}){
   const carBox=useRef();
   useEffect(()=>{makeCard(game,carBox.current.querySelector('svg')).then(cv=>{cv.toBlob(b=>blob.current=b);})
     .catch(()=>setNote('Could not make the image. Take a screenshot instead.'));},[]);
-  const text=`I survived ${time} in Drift Police Chase. Can you beat me? ${location.origin+location.pathname}?ref=1`;
+  const text=`I survived ${time} in CSBG : NO ESCAPE. Can you beat me? ${location.origin+location.pathname}?ref=1`;
   const share=async()=>{
     try{const file=new File([blob.current],'my-escape.png',{type:'image/png'});await navigator.share({files:[file],text});}
     catch(e){if(e.name!=='AbortError')setNote('Sharing is blocked here. Take a screenshot and post it.');}
