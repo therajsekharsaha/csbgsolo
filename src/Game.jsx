@@ -1,10 +1,11 @@
 import React,{useRef,useState,useEffect} from 'react';
 import Menu,{num} from './Menu.jsx';
 import {playMusic} from './music.js';
-import {submitRun,saveProfile,watchProfile,watchTops,startDuel,winDuel,loseDuel,DEFAULTS} from './firebase.js';
+import {startRadio,stopRadio,muteRadio,setVoice,watchRadio,onRadio,blip} from './radio.js';
+import {submitRun,saveProfile,watchProfile,startDuel,winDuel,loseDuel,DEFAULTS} from './firebase.js';
 const scoreOf=g=>Math.floor(g.time*10)+g.coins+g.wrecks*100;
 const rnd=(a,b)=>a+Math.random()*(b-a);
-const fmt=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+(t%60).toFixed(1).padStart(4,'0');
+const fmt=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
 const TYPES={
  police:{name:'Police',from:0,hp:100,v:860,turn:2.7,sc:1,dmg:12,col:['#07080c','#2a3040']},
  interceptor:{name:'Interceptor',from:20,hp:110,v:950,turn:2.9,sc:1,dmg:14,col:['#2a0750','#8b35e0']},
@@ -1046,16 +1047,7 @@ function FrontCar({col:[dark,light]}){
   </svg>;
 }
 
-// the three all-time records and who holds them
-function TopRecords({uid}){
-  const [tops,setTops]=useState({});
-  useEffect(()=>watchTops(setTops),[]);
-  return <div className="w-full">
-    {/* <p className="mb-1 text-xs text-amber-300"><i className="fa-solid fa-crown mr-1"></i>Top records</p> */}
-  </div>;
-}
-
-function Result({game,best,uid,error,onAgain,onHome}){
+function Result({game,best,error,onAgain,onHome}){
   const record=game.time>game.prevBest,time=fmt(game.time);
   best=Math.max(best||0,game.time);
   const [note,setNote]=useState(''),blob=useRef(null);
@@ -1070,7 +1062,6 @@ function Result({game,best,uid,error,onAgain,onHome}){
   return <div className="scroll absolute inset-0 z-20 overflow-y-auto overflow-x-hidden text-white text-center" style={{background:'#0b0414'}}>
     <button aria-label="Main menu" onClick={onHome} className="toon toon-sm absolute left-3 w-11 h-11 z-10 bg-slate-900/40" style={{position:'absolute',top:'calc(12px + env(safe-area-inset-top, 0px))'}}><i className="fa-solid fa-house"></i></button>
     <div className="min-h-full w-full max-w-md mx-auto flex flex-col items-center justify-evenly gap-2 px-6 pt-14 pb-4 italic font-extrabold" style={{paddingBottom:'calc(16px + env(safe-area-inset-bottom, 0px))'}}>
-      <TopRecords uid={uid}/>
       <div>
         <span key={String(record)}><i className={`fa-solid ${record?'fa-trophy text-amber-300':'fa-handcuffs'} text-5xl`}></i></span>
         <h2 className="text-5xl mt-2 -rotate-3">{record?'New record!':'Busted!'}</h2>
@@ -1207,7 +1198,7 @@ function blastFx(){
 }
 // the player's own car blowing up; runs for a moment before the result screen
 function wreckPlayer(g){
-  const p=g.p;g.dead=1;g.shake=24;g.flash=.2;
+  const p=g.p;g.dead=2.4;g.shake=24;g.flash=.2;
   addHulk(g,p,PAINTS[g.paint].col,false,p.vx||0,p.vy||0);shock(g,p.x,p.y,320,650);
   Object.assign(p,{vx:0,vy:0,sp:0,boosting:false,tail:[],lights:[]});g.fx=0;g.blur=0;
   g.blasts=[...(g.blasts||[]),{x:p.x,y:p.y,size:110,age:0},{x:p.x+18,y:p.y-14,size:65,age:-.12},{x:p.x-20,y:p.y+16,size:55,age:-.22}];
@@ -1236,6 +1227,63 @@ function effects(g){
   });
 }
 
+// one line of the radio terminal, typed out letter by letter
+function TermLine({who,text}){
+  const full=`${who==='Chief'?'CHIEF':'UNIT-07'}> ${text.replace(/zero seven/gi,'07')}`;
+  const [n,setN]=useState(0),done=n>=full.length;
+  useEffect(()=>{if(done)return;const t=setTimeout(()=>{setN(n+1);if(n%2===0&&full[n]!==' ')blip();},32);return()=>clearTimeout(t);},[n,done]);
+  return <p className="mb-1 break-words">{full.slice(0,n)}<span className="animate-pulse">{done?'':'█'}</span></p>;
+}
+
+// shared look for the panels at the top of the race screen
+const HUD='rounded-xl border-[3px] border-slate-950 bg-gradient-to-b from-[#343f72] to-[#1b2140] shadow-[0_4px_0_#070a16]';
+// race clock as minutes and seconds
+const clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+
+// the health bar is a car that fills with green; the fill drops as the car is damaged
+function CarHealth({hp,max}){
+  const pct=Math.max(0,Math.min(100,Math.ceil(hp/max*100))),col=pct>50?'#22c55e':pct>25?'#f59e0b':'#ef4444';
+  const shape='M4 30Q3 22 12 20L26 18L38 7Q41 4 47 4H67Q72 4 76 8L86 18L98 21Q105 23 104 31Q104 35 99 35H93A11 11 0 0 0 71 35H39A11 11 0 0 0 17 35H9Q4 35 4 30Z';
+  return <div role="img" aria-label={`Car health ${pct}%`} className={`${HUD} h-11 flex items-center gap-1.5 px-2`}>
+    <svg viewBox="0 0 108 46" className="w-12 shrink-0" aria-hidden="true">
+      <clipPath id="carfill"><rect x="0" y="0" width={4+pct} height="46"/></clipPath>
+      <path d={shape} fill="rgba(0,0,0,.55)"/>
+      <path d={shape} fill={col} clipPath="url(#carfill)"/>
+      <path d={shape} fill="none" stroke="#fff" strokeWidth="2"/>
+      {[28,82].map(x=><circle key={x} cx={x} cy="36" r="7.5" fill="#111827" stroke="#fff" strokeWidth="2"/>)}
+    </svg>
+    <span className="race w-11 text-right text-base tabular-nums" style={{color:col}}>{pct}%</span>
+  </div>;
+}
+
+// fills up as the race gets closer to the time to beat
+function ChallengeBar({time,goal,done,label,win}){
+  const pct=done?100:Math.min(100,time/goal*100);
+  return <div className="mt-3 w-28">
+    <div role="progressbar" aria-label={done?win:label} aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)} className="relative h-3 rounded-full border-2 border-slate-950 bg-black/60">
+      <div className={`h-full rounded-full bg-gradient-to-r ${done?'from-amber-300 to-yellow-500 animate-pulse':'from-sky-400 to-fuchsia-500'}`} style={{width:pct+'%',transition:'width .4s linear'}}></div>
+      <i className={`fa-solid fa-trophy absolute -right-2 -top-1 text-sm ${done?'text-amber-300':'text-slate-400'}`}></i>
+    </div>
+    <p className={`mt-1 truncate text-center text-[10px] font-bold ${done?'text-amber-300':''}`}>{done?win:label}</p>
+  </div>;
+}
+
+// time left on each power-up, as rings around a boost button with matching icons above
+function PowerRings({g}){
+  const on=[['shield',6],['magnet',8],['freeze',3.5],['oil',3]].filter(([k])=>g[k]>0);
+  if(!on.length)return null;
+  return <React.Fragment>
+    <svg viewBox="-62 -62 124 124" className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[124px] h-[124px] max-w-none -rotate-90 pointer-events-none" aria-hidden="true">
+      {on.map(([k,full],n)=>{const r=45.5+n*4.5;return <g key={k} fill="none" strokeWidth="3.5">
+        <circle r={r} stroke="rgba(0,0,0,.45)"/>
+        <circle r={r} stroke={ITEMS[k][0]} strokeLinecap="round" pathLength="100" strokeDasharray={`${Math.min(100,g[k]/full*100)} 100`} style={{transition:'stroke-dasharray .4s linear'}}/></g>;})}
+    </svg>
+    <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-7 flex gap-2 text-base pointer-events-none">
+      {on.map(([k])=><span key={k} role="img" aria-label={ITEMS[k][1]} style={{color:ITEMS[k][0]}}><i className={`fa-solid fa-${ITEMS[k][2]}`}></i></span>)}
+    </div>
+  </React.Fragment>;
+}
+
 function App(){
   
   const danger=useRef(),shade=useRef(),meter=useRef(),showFps=location.hash==='#fps',cv=useRef(),game=useRef(fresh()),keys=useRef({}),mode=useRef('menu');
@@ -1244,8 +1292,13 @@ function App(){
   const [account,setAccount]=useState({profile:DEFAULTS,user:null,error:''});
   const {profile,user,error}=account,live=useRef(profile);live.current=profile;
   useEffect(()=>watchProfile(setAccount),[]);
+  const [log,setLog]=useState([]),lineNo=useRef(0);
+  useEffect(()=>{onRadio(m=>{const id=++lineNo.current;setLog(l=>m?[...l,{...m,id}].slice(-3):[]);});return stopRadio;},[]);
+  useEffect(()=>muteRadio(!profile.sound),[profile.sound]);
+  useEffect(()=>setVoice(profile.voice!==false),[profile.voice]);
+  useEffect(()=>{if(screen==='menu'||screen==='pause')stopRadio();},[screen]);
   // lobby tune on the menu and result screen, race tune while driving, quiet when paused
-  useEffect(()=>playMusic(!profile.music||screen==='pause'?null:screen==='play'?'race':'lobby'),[screen,profile.music]);
+  useEffect(()=>playMusic(!profile.sound||!profile.music||screen==='pause'?null:screen==='play'?'race':'lobby'),[screen,profile.sound,profile.music]);
   useEffect(()=>{sfx.muted=!profile.sound;if(sfx.out)sfx.out.gain.value=profile.sound?.6:0;
     if(mode.current==='menu')dress(game.current,profile);},[profile]);
   const steerTouch=(id,side)=>{
@@ -1260,7 +1313,7 @@ function App(){
   };
   const release=e=>steerTouch(e.pointerId);
   const go=m=>{mode.current=m;setScreen(m);keys.current={};};
-  const start=()=>{sfx.init();game.current=fresh();dress(game.current,live.current);game.current.prevBest=live.current.best;
+  const start=()=>{sfx.init();startRadio();game.current=fresh();dress(game.current,live.current);game.current.prevBest=live.current.best;
     sfx.tone(520,520,.18,'square',.2);setHud({...game.current});go('play');};
 
   // a challenge race: beat the friend's best time in this one run
@@ -1284,7 +1337,7 @@ function App(){
           const slow=g.stop>0;if(slow)g.stop=Math.min(g.stop,.06)-h;
           update(g,keys.current,slow?h*.5:h);
         }
-        tick+=dt;effects(g);
+        tick+=dt;effects(g);watchRadio(g);
         const d=g.duel;
         if(d&&!d.won&&Math.floor(g.time*10)/10>d.target){d.won=true;winDuel(d);g.msg={t:g.time,text:'You beat '+d.name+'!'};g.dirty=true;sfx.pickup();}
         g.beat-=dt;
@@ -1359,20 +1412,34 @@ function App(){
         onPointerUp={release} onPointerCancel={release}></div>}
       <div id="blast" className="absolute inset-0 pointer-events-none opacity-0" style={{background:'radial-gradient(circle,#fff,#ffd27a 45%,#ff6a1f)'}}></div>
       <div id="hurt" className="absolute inset-0 pointer-events-none opacity-0" style={{boxShadow:'inset 0 0 90px 40px rgba(255,0,30,.85)',background:'rgba(255,0,30,.18)'}}></div>
-      <div className="absolute top-3 w-full text-center text-white pointer-events-none">
-        <div className="race hud-time text-5xl tabular-nums">{fmt(hud.time)}</div>
-        <div className="mx-auto mt-1 w-40 h-3 rounded-full bg-black/50 overflow-hidden"><div className={`h-full ${hud.p.hp<=30?'bg-red-500':'bg-green-500'}`} style={{width:Math.max(0,hud.p.hp)+'%'}}></div></div>
-        {hud.duel?<div className="text-sm font-bold mt-1 text-amber-300">{hud.duel.won?'Challenge won!':`${Math.max(0,hud.duel.target-hud.time).toFixed(1)}s to beat ${hud.duel.name}`}</div>
-          :hud.prevBest>0&&<div className="text-xs font-bold mt-1">{hud.time>hud.prevBest?'New record!':(hud.prevBest-hud.time).toFixed(1)+'s to beat your best'}</div>}</div>
-      {screen==='play'&&<div className="absolute left-3 top-16 flex flex-col gap-1 pointer-events-none">
-        {[['shield',hud.shield,6],['magnet',hud.magnet,8],['freeze',hud.freeze,3.5],['oil',hud.oil,3]].filter(x=>x[1]>0).map(([k,left,full])=>
-          <div key={k} className="w-24 rounded-full bg-black/50 px-2 py-1 text-xs font-bold text-white">{ITEMS[k][1]}<div className="h-1 rounded" style={{width:Math.min(100,left/full*100)+'%',background:ITEMS[k][0]}}></div></div>)}</div>}
-      <div id="coinbox" className="absolute top-3 right-3 bg-black/50 rounded-full px-3 py-1 text-white font-bold"><i className="fa-solid fa-coins text-amber-300 mr-2"></i>{num(hud.coins)}</div>
-      <div className="absolute top-3 left-3 flex gap-2 text-white">
-        <button aria-label="Pause" className="toon toon-sm w-11 h-11 bg-slate-900/40" onClick={()=>go(screen==='pause'?'play':'pause')}><i className="fa-solid fa-pause"></i></button>
-        <button aria-label="Sound" className="toon toon-sm w-11 h-11 bg-slate-900/40" onClick={()=>saveProfile({sound:!profile.sound})}><i key={String(profile.sound)} className={`fa-solid ${profile.sound?'fa-volume-high':'fa-volume-xmark'}`}></i></button></div>
+      {/* top bar: health on the left, clock in the middle, coins and controls on the right */}
+      <div className="absolute inset-x-2 grid grid-cols-[1fr_auto_1fr] items-start gap-2 text-white pointer-events-none" style={{top:'calc(10px + env(safe-area-inset-top, 0px))'}}>
+        <div className="justify-self-start flex flex-col items-start gap-3">
+          <CarHealth hp={hud.p.hp} max={hud.p.max}/>
+          <div role="img" aria-label={`Police cars destroyed: ${hud.wrecks}`} className={`${HUD} h-10 min-w-[88px] flex items-center justify-between gap-2 px-3 font-bold`}><i className="fa-solid fa-car-burst text-lg text-rose-400"></i><span className="race text-lg tabular-nums">{num(hud.wrecks)}</span></div>
+        </div>
+        <div className="flex flex-col items-center">
+          <div className={`${HUD} px-3 h-11 flex items-center`}><span className="race hud-time text-3xl leading-none tabular-nums">{clock(hud.time)}</span></div>
+          {hud.duel?<ChallengeBar time={hud.time} goal={hud.duel.target} done={hud.duel.won} label={'Beat '+hud.duel.name} win="Challenge won!"/>
+            :hud.prevBest>0&&<ChallengeBar time={hud.time} goal={hud.prevBest} done={hud.time>hud.prevBest} label="Your best" win="New record!"/>}
+        </div>
+        <div className="justify-self-end flex flex-col items-end gap-3">
+          <div id="coinbox" className={`${HUD} h-11 min-w-[88px] flex items-center justify-between gap-2 px-3 font-bold`}><i className="fa-solid fa-coins text-lg text-amber-300"></i><span className="race text-lg tabular-nums">{num(hud.coins)}</span></div>
+          <div className="flex gap-2 pointer-events-auto">
+            <button aria-label="Pause" className={`${HUD} w-10 h-10`} onClick={()=>go(screen==='pause'?'play':'pause')}><i className="fa-solid fa-pause"></i></button>
+            <button aria-label="Sound" className={`${HUD} w-10 h-10`} onClick={()=>saveProfile({sound:!profile.sound})}><i key={String(profile.sound)} className={`fa-solid ${profile.sound?'fa-volume-high':'fa-volume-xmark'}`}></i></button>
+          </div>
+        </div>
+      </div>
+      {screen==='play'&&hud.dead!==undefined&&<div role="alert" className="absolute inset-x-0 top-[30%] text-center pointer-events-none" style={{animation:'busted .45s .8s cubic-bezier(.2,1.5,.4,1) both'}}>
+        <style>{'@keyframes busted{from{opacity:0;transform:scale(2.6) rotate(-14deg)}to{opacity:1;transform:rotate(-6deg)}}'}</style>
+        <i className="fa-solid fa-handcuffs text-5xl text-white"></i>
+        <p className="race text-7xl text-red-500" style={{WebkitTextStroke:'2px #fff'}}>BUSTED!</p>
+      </div>}
       {(hud.count>0||hud.time<.7)&&screen!=='over'&&<div key={Math.ceil(hud.count)} className="race absolute top-1/4 w-full text-center text-8xl text-amber-300 pointer-events-none animate-bounce">{hud.count>0?Math.ceil(hud.count):'GO!'}</div>}
       {screen==='play'&&hud.praise&&hud.time-hud.praise.t<1.2&&<div key={hud.praise.t} className={`praise race absolute top-[22%] w-full px-4 text-center leading-none pointer-events-none ${hud.praise.big?'praise-big text-5xl':'text-3xl'}`} style={{color:hud.praise.col}}>{hud.praise.text}</div>}
+      {screen==='play'&&log.length>0&&<div role="log" className="absolute mx-auto max-w-[240px] text-center font-bold font-mono text-[9px] leading-tight text-green-400 pointer-events-none" style={{left:116,right:116,bottom:'calc(16px + env(safe-area-inset-bottom, 0px))',textShadow:'0 0 4px #22c55e,0 1px 2px #000'}}>
+        {log.slice(-2).map(m=><TermLine key={m.id} who={m.who} text={m.text}/>)}</div>}
       {hud.msg&&hud.time-hud.msg.t<1.5&&<div className="race absolute top-1/3 w-full text-center text-2xl text-white pointer-events-none">{hud.msg.text}</div>}
       {screen==='play'&&hud.p.hp<=30&&<div className="absolute inset-0 pointer-events-none animate-pulse" style={{boxShadow:'inset 0 0 80px 25px rgba(255,0,30,.7)'}}></div>}
       {screen==='play'&&hud.p.hp>0&&hud.p.hp<=30&&<div role="alert" className="race absolute bottom-[32%] w-full text-center text-3xl text-red-500 animate-pulse pointer-events-none">
@@ -1380,14 +1447,17 @@ function App(){
       {screen==='play'&&['left','right'].map(side=>{const L=side==='left';
         const hold=name=>{const set=v=>e=>{e.preventDefault();keys.current[name]=v;};
           return {onPointerDown:set(true),onPointerUp:set(false),onPointerCancel:set(false),onPointerLeave:set(false),onContextMenu:e=>e.preventDefault()};};
-        return <div key={side} className={`absolute flex flex-col items-center gap-3 ${L?'left-3':'right-3'}`} style={{bottom:'calc(16px + env(safe-area-inset-bottom, 0px))'}}>
-          <button aria-label={`Boost, ${side}`} {...hold(L?'bl':'br')} className="toon w-[72px] h-[72px] text-xl"
+        return <div key={side} className={`absolute w-24 flex flex-col items-center gap-8 ${L?'left-3':'right-3'}`} style={{bottom:'calc(16px + env(safe-area-inset-bottom, 0px))'}}>
+          <div className="relative">
+            <PowerRings g={hud}/>
+          <button aria-label={`Boost, ${side}`} {...hold(L?'bl':'br')} className="toon block w-[72px] h-[72px] text-xl"
             style={{background:`conic-gradient(${hud.empty?'rgba(148,163,184,.6)':'rgba(255,170,20,.75)'} ${hud.nitro}%,rgba(15,23,42,.35) 0)`}}><i className="fa-solid fa-fire block"></i><span className="block text-[10px]">BOOST</span></button>
+          </div>
           <button aria-label="Drift" {...hold(L?'dl':'dr')} className="toon w-24 h-24 bg-rose-500/55 text-3xl">
             <i className={`fa-solid ${'fa-rotate'} block`}></i><span className="block text-xs">DRIFT</span></button>
         </div>;})}
     </React.Fragment>}
-    {screen==='over'&&<Result game={hud} best={profile.best} uid={user?.uid} error={error} onAgain={start} onHome={()=>{game.current=fresh();dress(game.current,profile);go('menu');}}/>}
+    {screen==='over'&&<Result game={hud} best={profile.best} error={error} onAgain={start} onHome={()=>{game.current=fresh();dress(game.current,profile);go('menu');}}/>}
     {(screen==='menu'||screen==='pause')&&<Menu screen={screen} profile={profile} user={user} error={error} paints={PAINTS} drawCar={drawCar} hud={hud} fmt={fmt}
       onStart={start} onChallenge={startChallenge} onResume={()=>go('play')} onHome={()=>{game.current=fresh();dress(game.current,profile);go('menu');}}></Menu>}
   </div>;
